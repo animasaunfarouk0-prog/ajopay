@@ -1,0 +1,50 @@
+import bcryptjs from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import type { User} from '@prisma/client';
+import { prisma } from '../../lib/prisma.js';
+import { AppError } from '../../lib/errors.js';
+import { env } from '../../config/env.js';
+
+
+function  issueTokens(user: User) {
+    const payload = { sub: user.id, role: user.role };
+    return {
+        user: { id: user.id, email: user.email, name: user.name, role: user.role },
+        accessToken: jwt.sign(payload, env.JWT_ACCESS_SECRET, { expiresIn: '15m'}),
+        refreshToken: jwt.sign({ sub: user.id }, env.JWT_REFRESH_SECRET, { expiresIn: '7d' }),
+    };
+}
+
+export async function register(input: { email: string; name: string; password: string }) {
+    const exists = await prisma.user.findUnique({ where: { email: input.email } });
+    if (exists) throw new AppError(409, 'Email already registered');
+
+    const passwordHash = await bcryptjs.hash(input.password, 12);
+
+    const user = await prisma.user.create({
+        data: {
+            email: input.email;
+            name: input.name;
+            passwordHash,
+            wallet: { create: { type: 'USER' }},
+        },
+    });
+    return issueTokens(user);
+}
+
+export async function refresh(refreshToken: string) {
+    try {
+        const payload = jwt.verify(refreshToken, env.JWT_REFRESH_SECRET) as { sub: string };
+        const user = await prisma.user.findUniqueOrThrow({ where: { id: payload.sub } });
+        return issueTokens(user);
+    }   catch {
+        throw new AppError(401, 'Invalid or expired refresh token');
+    }
+}
+
+export async function getProfile(userId: string) {
+    return prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { id: true, email: true, name: true, kycTier: true, trustScore: true },
+    });
+}

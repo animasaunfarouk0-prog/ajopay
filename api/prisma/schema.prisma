@@ -1,0 +1,201 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum WalletType {
+  USER
+  GROUP
+  SYSTEM
+}
+
+enum GroupStatus {
+  OPEN
+  ACTIVE
+  COMPLETED
+}
+
+enum CycleStatus {
+  COLLECTING
+  READY_FOR_PAYOUT
+  PAID_OUT
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum JournalType {
+  FUNDING
+  CONTRIBUTION
+  PAYOUT
+}
+
+enum FlagStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
+}
+
+model User {
+  id            String        @id @default(uuid())
+  email         String        @unique
+  name          String
+  passwordHash  String        // NEVER store the real password
+  role          Role          @default(USER)
+  kycTier       Int           @default(1) // simulated KYC level: higher tier = higher limits
+  trustScore    Int           @default(50) // 0 to 100
+  createdAt     DateTime      @default(now())
+  wallet        Wallet?
+  payments      Payment[]
+  memberships   GroupMember[]
+  contributions Contribution[]
+  riskFlags     RiskFlag[]
+}
+
+// A wallet holds money. It belongs to a user, a group, or the system itself.
+model Wallet {
+  id        String       @id @default(uuid())
+  type      WalletType
+  balance   Int          @default(0) // kobo. Int holds up to about N21 million, enough here.
+  userId    String?      @unique // unique: one wallet per user
+  groupId   String?      @unique // unique: one wallet per group
+  systemKey String?      @unique // e.g. "PAYSTACK_CLEARING"
+  user      User?        @relation(fields: [userId], references: [id])
+  group     Group?       @relation(fields: [groupId], references: [id])
+  lines     LedgerLine[]
+}
+
+// One JournalEntry = one money movement. It owns two or more LedgerLines.
+model JournalEntry {
+  id          String       @id @default(uuid())
+  reference   String       @unique // idempotency key: same reference = same transfer
+  type        JournalType
+  description String
+  createdAt   DateTime     @default(now())
+  lines       LedgerLine[]
+}
+
+// amount is signed: negative = money left the wallet, positive = money entered it.
+// All lines of one journal entry add up to exactly zero (double-entry rule).
+model LedgerLine {
+  id        String       @id @default(uuid())
+  journalId String
+  walletId  String
+  amount    Int
+  journal   JournalEntry @relation(fields: [journalId], references: [id])
+  wallet    Wallet       @relation(fields: [walletId], references: [id])
+
+  @@index([walletId]) // speeds up "all lines of this wallet"
+}
+
+model Payment {
+  id        String        @id @default(uuid())
+  reference String        @unique // our reference sent to Paystack
+  userId    String
+  amount    Int
+  status    PaymentStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+  user      User          @relation(fields: [userId], references: [id])
+}
+
+// Every webhook we process is recorded here. eventKey is UNIQUE, so inserting the
+// same event twice fails. That failure is how we detect duplicates (Step 9).
+model WebhookEvent {
+  id         String   @id @default(uuid())
+  eventKey   String   @unique
+  payload    Json
+  receivedAt DateTime @default(now())
+}
+
+model Group {
+  id                 String        @id @default(uuid())
+  name               String
+  contributionAmount Int           // kobo per member per cycle
+  frequencyDays      Int           // days between cycles
+  maxMembers         Int
+  minTrustScore      Int           @default(0) // required trust score to join
+  status             GroupStatus   @default(OPEN)
+  adminId            String
+  createdAt          DateTime      @default(now())
+  wallet             Wallet?
+  members            GroupMember[]
+  cycles             Cycle[]
+}
+
+model GroupMember {
+  id             String   @id @default(uuid())
+  groupId        String
+  userId         String
+  payoutPosition Int      // 1 = receives the pot first
+  joinedAt       DateTime @default(now())
+  group          Group    @relation(fields: [groupId], references: [id])
+  user           User     @relation(fields: [userId], references: [id])
+
+  @@unique([groupId, userId]) // a user can join a group only once
+  @@unique([groupId, payoutPosition]) // no two members share a position
+}
+
+model Cycle {
+  id            String         @id @default(uuid())
+  groupId       String
+  number        Int            // 1, 2, 3 ...
+  status        CycleStatus    @default(COLLECTING)
+  recipientId   String         // user id of whoever receives this cycle's pot
+  dueDate       DateTime
+  paidOutAt     DateTime?
+  group         Group          @relation(fields: [groupId], references: [id])
+  contributions Contribution[]
+
+  @@unique([groupId, number])
+}
+
+model Contribution {
+  id      String   @id @default(uuid())
+  cycleId String
+  userId  String
+  amount  Int
+  onTime  Boolean
+  paidAt  DateTime @default(now())
+  cycle   Cycle    @relation(fields: [cycleId], references: [id])
+  user    User     @relation(fields: [userId], references: [id])
+
+  @@unique([cycleId, userId]) // you cannot contribute twice in one cycle
+}
+
+model RiskFlag {
+  id        String     @id @default(uuid())
+  userId    String
+  rule      String     // e.g. VELOCITY, TIER_LIMIT, LARGE_AMOUNT
+  details   Json
+  status    FlagStatus @default(OPEN)
+  createdAt DateTime   @default(now())
+  user      User       @relation(fields: [userId], references: [id])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  action    String
+  entity    String
+  entityId  String?
+  meta      Json?
+  createdAt DateTime @default(now())
+}
