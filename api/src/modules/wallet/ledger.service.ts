@@ -61,7 +61,7 @@ return tx.journalEntry.create({
 }
 
 export async function verifyWalletBalance(walletId: string) {
-    const wallet = await prisma.wallet.findUniqueOrThrow({ where: {id: waletId } });
+    const wallet = await prisma.wallet.findUniqueOrThrow({ where: {id: walletId } });
     const sum = await prisma.ledgerLine.aggregate({ where: { walletId },  _sum: { amount: true } });
     const ledgerBalance = sum._sum.amount ?? 0;
     return { stored: wallet.balance, ledger: ledgerBalance, matches: wallet.balance === ledgerBalance };

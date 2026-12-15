@@ -12,7 +12,7 @@ export async function getMyWallet(userId: string) {
 export async function listMyTransactions(userId: string, page: number, limit: number) {
     const wallet = await prisma.wallet.findUniqueOrThrow({ where: { userId} });
     return prisma.ledgerLine.findMany({
-        where: { walletId: wallet.Id },
+        where: { walletId: wallet.id },
         include: {
             journal: { select: { type: true, description: true, reatedAt: true, referece: true }},
         },
