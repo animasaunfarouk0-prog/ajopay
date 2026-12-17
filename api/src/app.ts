@@ -1,13 +1,14 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import rateLite from 'express-rate-limit';
+import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/errorHandler.js';
-import webhookRoutes from './modules/payments/webhook.routes.js';
+/import webhookRoutes from './modules/payments/webhook.routes.js';#
 import authRoutes from './modules/auth/auth.routes.js';
+// @ts-ignore -- wallet.routes.js has no declaration file.
 import walletRoutes from './modules/wallet/wallet.routes.js';
-import paymentRoutes from './modules/payments/payments.routes.js';
+import paymentRoutes from './modules/payments/payment.routes.js';
 import groupRoutes from './modules/groups/groups.routes.js';
 import cycleRoutes from './modules/cycles/cycles.routes.js';
 import adminRoutes from './modules/admin/admin.routes.js';
