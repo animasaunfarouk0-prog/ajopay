@@ -16,7 +16,7 @@ export const authenticate: RequestHandler = (req, _res, next) => {
         req.user = { id: payload.sub, role: payload.role };
         next();
     }   catch {
-        next(new AppError(401, 'INvalid or expired token'));
+        next(new AppError(401, 'Invalid or expired token'));
     }
 };
 
@@ -24,7 +24,7 @@ export const requireRole =
     (...roles: Role[]): RequestHandler =>
     (req, _res, next) => {
         if (!req.user || !roles.includes(req.user.role)) {
-            return next(new APpError(403, 'You do not have permission to do this'));
+            return next(new AppError(403, 'You do not have permission to do this'));
         }
         next();
     };

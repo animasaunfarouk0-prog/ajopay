@@ -5,6 +5,7 @@ import { paystackWebhookController } from './webhook.controller.js';
 
 const router = Router();
 
-router.post('/paystack', express.raw({ type: 'application/json '}), verifyPaystackSignature, paystackWebhookController)
+router.post('/paystack', express.raw({ type: 'application/json' }), verifyPaystackSignature,
+  paystackWebhookController);
 
 export default router;

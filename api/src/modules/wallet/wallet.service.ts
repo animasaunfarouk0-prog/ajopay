@@ -14,7 +14,7 @@ export async function listMyTransactions(userId: string, page: number, limit: nu
     return prisma.ledgerLine.findMany({
         where: { walletId: wallet.id },
         include: {
-            journal: { select: { type: true, description: true, reatedAt: true, referece: true }},
+            journal: { select: { type: true, description: true, createdAt: true, reference: true }},
         },
         orderBy: { journal: {createdAt: 'desc'}},
         skip: (page - 1) * limit,

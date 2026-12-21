@@ -20,16 +20,24 @@ export async function register(input: { email: string; name: string; password: s
     if (exists) throw new AppError(409, 'Email already registered');
 
     const passwordHash = await bcryptjs.hash(input.password, 12);
-
     const user = await prisma.user.create({
         data: {
-            email: input.email;
-            name: input.name;
+            email: input.email,
+            name: input.name,
             passwordHash,
             wallet: { create: { type: 'USER' }},
         },
     });
     return issueTokens(user);
+}
+
+export async function login(input: { email: string; password: string }) {
+  const user = await prisma.user.findUnique({ where: { email: input.email } });
+  const ok = user ? await bcryptjs.compare(input.password, user.passwordHash) : false;
+
+  // One vague message for both cases, so attackers can't tell which emails exist.
+  if (!user || !ok) throw new AppError(401, 'Invalid email or password');
+  return issueTokens(user);
 }
 
 export async function refresh(refreshToken: string) {
