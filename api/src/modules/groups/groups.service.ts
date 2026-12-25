@@ -33,9 +33,17 @@ export async function joinGroup(userId: string, groupId: string) {
             where: { id: groupId },
             include: {_count: { select: {members: true } } },
         });
+        
         if (!group) throw new AppError(404, 'Group not found');
         if (group.status !== 'OPEN') throw new AppError(400, 'This group is no longer accepting members');
+
+        const existingMember = await tx.groupMember.findUnique({
+            where: { groupId_userId: { groupId, userId } },
+        });
+        if (existingMember) throw new AppError(409, 'You are already a member of this group');
+
         if (group._count.members >= group.maxMembers) throw new AppError(400, 'This group is full');
+
 
         const user = await tx.user.findUniqueOrThrow({ where: {id: userId } } );
         if (user.trustScore < group.minTrustScore) {

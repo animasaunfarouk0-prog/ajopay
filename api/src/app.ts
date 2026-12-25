@@ -8,9 +8,9 @@ import webhookRoutes from './modules/payments/webhook.routes.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import walletRoutes from './modules/wallet/wallet.routes.js';
 import paymentRoutes from './modules/payments/payments.routes.js';
-// import groupRoutes from './modules/groups/groups.routes.js';    // add in Step 10
-// import cycleRoutes from './modules/cycles/cycles.routes.js';    // add in Step 11
-// import adminRoutes from './modules/admin/admin.routes.js';      // add in Week 4
+import groupRoutes from './modules/groups/groups.routes.js';
+import cycleRoutes from './modules/cycles/cycles.routes.js';    
+// import adminRoutes from './modules/admin/admin.routes.js';   
 
 export const app = express();
 
@@ -27,8 +27,8 @@ app.get('/health', (_req, res) => { res.json({ status: 'ok' }); });
 app.use('/api/auth', authRoutes);
 app.use('/api/wallet', walletRoutes);
 app.use('/api/payments', paymentRoutes);
-// app.use('/api/groups', groupRoutes);
-// app.use('/api/cycles', cycleRoutes);
+app.use('/api/groups', groupRoutes);
+app.use('/api/cycles', cycleRoutes);
 // app.use('/api/admin', adminRoutes);
 
 app.use(errorHandler);
