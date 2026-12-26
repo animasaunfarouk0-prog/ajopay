@@ -4,7 +4,8 @@ import { AppError } from '../../lib/errors.js';
 import { transfer } from '../wallet/ledger.service.js';
 import { createCycle, moveCycle } from './cycles.helpers.js';
 import { applyTrustChange } from '../trust/trust.service.js';
-//import { assertTransactionAllowed } from '../compliance/compliance.service.js'; // ⚠️ Verify this import path!
+import { assertTransactionAllowed } from '../risk/risk.service.js';
+import { audit } from '../audit/audit.service.js';
 
 export async function contribute(userId: string, cycleId: string) {
   const cycleInfo = await prisma.cycle.findUnique({
@@ -12,6 +13,7 @@ export async function contribute(userId: string, cycleId: string) {
     include: { group: { select: { contributionAmount: true } } },
   });
   if (!cycleInfo) throw new AppError(404, 'Cycle not found');
+
   await assertTransactionAllowed(userId, cycleInfo.group.contributionAmount);
 
   return prisma.$transaction(async (tx) => {
@@ -32,6 +34,7 @@ export async function contribute(userId: string, cycleId: string) {
     const { group } = cycle;
     const amount = group.contributionAmount;
     const onTime = new Date() <= cycle.dueDate;
+
     const userWallet = await tx.wallet.findUniqueOrThrow({ where: { userId } });
 
     try {
@@ -51,6 +54,8 @@ export async function contribute(userId: string, cycleId: string) {
       reference: `contrib:${cycleId}:${userId}`,
       description: `Cycle ${cycle.number} contribution`,
     });
+
+    await audit(userId, 'CONTRIBUTION_MADE', 'Cycle', cycleId, { amount, onTime }, tx);
 
     await applyTrustChange(tx, userId, onTime);
 
@@ -84,7 +89,6 @@ export async function payoutCycle(cycleId: string, actorId: string) {
     const recipientWallet = await tx.wallet.findUniqueOrThrow({
       where: { userId: cycle.recipientId },
     });
-
     const pot = group.contributionAmount * group.members.length;
 
     await transfer(tx, {
@@ -95,6 +99,15 @@ export async function payoutCycle(cycleId: string, actorId: string) {
       reference: `payout:${cycleId}`, // unique: a cycle can only be paid once
       description: `Cycle ${cycle.number} payout`,
     });
+
+    await audit(
+      actorId === 'SYSTEM' ? null : actorId,
+      'PAYOUT_MADE',
+      'Cycle',
+      cycleId,
+      { amount: pot, recipientId: cycle.recipientId },
+      tx
+    );
 
     const next = group.members.find((m) => m.payoutPosition === cycle.number + 1);
     if (next) {
