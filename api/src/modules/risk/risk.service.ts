@@ -26,7 +26,7 @@ export async function assertTransactionAllowed(userId: string, amount: number) {
     where: { id: userId },
     include: { wallet: true },
   });
-  const limit = TIER_LIMIT[user.kycTier] ?? TIER_LIMIT;
+  const limit = TIER_LIMIT[user.kycTier] ?? TIER_LIMIT[1];
 
   if (amount > limit) {
     await flag(userId, "TIER_LIMIT", { amount, limit });

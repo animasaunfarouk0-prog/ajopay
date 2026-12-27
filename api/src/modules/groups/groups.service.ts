@@ -44,22 +44,39 @@ export async function joinGroup(userId: string, groupId: string) {
 
         if (group._count.members >= group.maxMembers) throw new AppError(400, 'This group is full');
 
-
         const user = await tx.user.findUniqueOrThrow({ where: {id: userId } } );
         if (user.trustScore < group.minTrustScore) {
             throw new AppError(403, `This group needs a trust score of ${group.minTrustScore}`);
         }
 
-        try {
-            return await tx.groupMember.create({
-                    data: { groupId, userId, payoutPosition: group._count.members + 1},
-            });
-        } catch (err) {
-            if (err instanceof Prisma.PrismaClientKnownRequestError  && err.code === 'P2002') {
-                throw new AppError(409, 'You are already a member, or the group just changed. Try again');
-            }
-            throw err;
-        }  
+        return await tx.joinRequest.upsert({
+            where: { groupId_userId: { groupId, userId } },
+            create: { groupId, userId },
+            update: {},
+        });
+    });
+}
+
+
+export const listRequests = (groupId: string) =>
+    prisma.joinRequest.findMany({
+        where: { groupId },
+        select: { user: { select: { id: true, name: true, trustScore: true } } },
+    });
+
+
+export async function decideRequest(groupId: string, userId: string, approve: boolean) {
+    await prisma.$transaction(async (tx) => {
+        await tx.joinRequest.delete({ where: { groupId_userId: { groupId, userId } } });
+        if (!approve) return;
+        const group = await tx.group.findUniqueOrThrow({
+            where: { id: groupId },
+            include: { _count: { select: { members: true } } },
+        });
+        if (group.status !== 'OPEN' || group._count.members >= group.maxMembers) {
+            throw new AppError(400, 'This group can no longer accept members');
+        }
+        await tx.groupMember.create({ data: { groupId, userId, payoutPosition: group._count.members + 1 } });
     });
 }
 
@@ -76,7 +93,6 @@ export async function startGroup(groupId: string) {
         return createCycle(tx, group, 1, group.members[0].userId);
     });
 }
-
 
 export async function getGroupDetails(groupId: string) {
     const group = await prisma.group.findUnique({
@@ -98,11 +114,21 @@ export async function getGroupDetails(groupId: string) {
 
     return {
         id: group.id, name: group.name, status: group.status,
+        adminId: group.adminId, maxMembers: group.maxMembers,
+        frequencyDays: group.frequencyDays, minTrustScore: group.minTrustScore,
         contributionAmount: group.contributionAmount,
         currentCycle: cycle && { id: cycle.id, number: cycle.number, status: cycle.status,
             dueDate: cycle.dueDate, recipientId: cycle.recipientId },
-        members: group.members.map( (m) => ({
+        members: group.members.map((m) => ({
             ...m.user, payoutPosition: m.payoutPosition, hasPaid: paidIds.has(m.userId),
         })),
     };
+}
+
+export async function listMyGroups(userId: string) {
+    return prisma.group.findMany({
+        where: { members: { some: { userId } } },
+        include: { _count: { select: { members: true } } },
+        orderBy: { createdAt: 'desc' },
+    });
 }

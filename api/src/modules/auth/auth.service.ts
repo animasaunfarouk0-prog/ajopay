@@ -1,5 +1,6 @@
 import bcryptjs from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import crypto from 'node:crypto';
 import type { User} from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
@@ -55,4 +56,37 @@ export async function getProfile(userId: string) {
         where: { id: userId },
         select: { id: true, email: true, name: true, kycTier: true, trustScore: true },
     });
+}
+
+
+const hash = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
+
+export async function forgotPassword(email: string) {
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (user) {
+    const token = jwt.sign(
+      { sub: user.id, purpose: 'password-reset' },
+      env.JWT_ACCESS_SECRET,
+      { expiresIn: '15m' },
+    );
+    // Test mode only: replace with an email before going live
+    console.log(`Reset link: ${env.CLIENT_URL}/reset-password?token=${token}`);
+  }
+}
+
+export async function resetPassword(token: string, password: string) {
+  try {
+    const payload = jwt.verify(token, env.JWT_ACCESS_SECRET) as { sub?: string; purpose?: string };
+    if (payload.purpose !== 'password-reset' || !payload.sub) {
+      throw new Error('Invalid reset token');
+    }
+
+    const passwordHash = await bcryptjs.hash(password, 12);
+    await prisma.user.update({
+      where: { id: payload.sub },
+      data: { passwordHash },
+    });
+  } catch {
+    throw new AppError(400, 'This reset link is invalid or has expired');
+  }
 }

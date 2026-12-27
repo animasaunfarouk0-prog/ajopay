@@ -26,3 +26,19 @@ export const startGroupController = asyncHandler(async (req, res) => {
     const data = await groupService.startGroup(req.params.id);
     res.json({ success: true, data });
 });
+
+export const myGroupsController = asyncHandler(async (req, res) => {
+  const data = await groupService.listMyGroups(req.user!.id);
+  res.json({ success: true, data });
+});
+
+
+export const listRequestsController = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await groupService.listRequests(String(req.params.id)) });
+});
+
+export const decideRequestController = asyncHandler(async (req, res) => {
+  const { id, userId, decision } = req.params;
+  await groupService.decideRequest(String(id), String(userId), decision === 'approve');
+  res.json({ success: true, data: null });
+});

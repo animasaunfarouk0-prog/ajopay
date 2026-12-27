@@ -16,6 +16,7 @@ export const paystackWebhookController = asyncHandler(async (req, res) => {
   } catch (err) {
     // P2002 = a unique rule was hit, which means this event was already processed.
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      res.sendStatus(200);
       return;
     }
     throw err;    // a real failure: respond 500 so Paystack retries

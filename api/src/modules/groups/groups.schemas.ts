@@ -9,3 +9,7 @@ export const createGroupSchema = z.object({
 });
 
 export const idParamSchema = z.object({ id: z.string().uuid() });
+
+export const decisionSchema = z.object({
+  id: z.string().uuid(), userId: z.string().uuid(), decision: z.enum(['approve', 'reject']),
+});

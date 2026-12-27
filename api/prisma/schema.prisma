@@ -6,6 +6,7 @@
 
 generator client {
   provider = "prisma-client-js"
+  
 }
 
 datasource db {
@@ -68,6 +69,9 @@ model User {
   memberships   GroupMember[]
   contributions Contribution[]
   riskFlags     RiskFlag[]
+  resetTokenHash      String?   @unique
+  resetTokenExpiresAt DateTime?
+  joinRequests JoinRequest[]
 }
 
 // A wallet holds money. It belongs to a user, a group, or the system itself.
@@ -138,6 +142,7 @@ model Group {
   wallet             Wallet?
   members            GroupMember[]
   cycles             Cycle[]
+  joinRequests       JoinRequest[]
 }
 
 model GroupMember {
@@ -198,4 +203,13 @@ model AuditLog {
   entityId  String?
   meta      Json?
   createdAt DateTime @default(now())
+}
+
+model JoinRequest {
+  groupId String
+  userId  String
+  group   Group  @relation(fields: [groupId], references: [id])
+  user    User   @relation(fields: [userId], references: [id])
+
+  @@id([groupId, userId])
 }

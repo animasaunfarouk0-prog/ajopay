@@ -10,7 +10,7 @@ import walletRoutes from './modules/wallet/wallet.routes.js';
 import paymentRoutes from './modules/payments/payments.routes.js';
 import groupRoutes from './modules/groups/groups.routes.js';
 import cycleRoutes from './modules/cycles/cycles.routes.js';    
-// import adminRoutes from './modules/admin/admin.routes.js';   
+import adminRoutes from './modules/admin/admin.routes.js';   
 
 export const app = express();
 
@@ -29,6 +29,6 @@ app.use('/api/wallet', walletRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/groups', groupRoutes);
 app.use('/api/cycles', cycleRoutes);
-// app.use('/api/admin', adminRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use(errorHandler);
