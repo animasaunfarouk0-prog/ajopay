@@ -9,6 +9,7 @@ export async function getMyWallet(userId: string) {
 
 export async function listMyTransactions(userId: string, page: number, limit: number) {
   const wallet = await prisma.wallet.findUniqueOrThrow({ where: { userId } });
+  const twoMinutesAgo = new Date(Date.now() - 2 * 60_000);
 
   const [lines, failedPayments] = await Promise.all([
     prisma.ledgerLine.findMany({
@@ -20,7 +21,13 @@ export async function listMyTransactions(userId: string, page: number, limit: nu
       take: page * limit,
     }),
     prisma.payment.findMany({
-      where: { userId, status: { in: ['FAILED', 'PENDING'] } },
+      where: {
+        userId,
+        OR: [
+          { status: 'FAILED' },
+          { status: 'PENDING', createdAt: { lt: twoMinutesAgo } },
+        ],
+      },
       orderBy: { createdAt: 'desc' },
       take: page * limit,
     }),
@@ -34,12 +41,11 @@ export async function listMyTransactions(userId: string, page: number, limit: nu
     status: 'FAILED' as const,
     journal: {
       type: 'FUNDING',
-      description: p.status === 'PENDING' ? 'Wallet funding via Paystack (Unpaid)' : 'Wallet funding via Paystack (Failed)',
+      description: 'Wallet funding via Paystack (Failed)',
       createdAt: p.createdAt,
       reference: `fund:${p.reference}`,
     },
   }));
-
 
   const merged = [
     ...lines.map((l) => ({ ...l, status: 'SUCCESS' as const })),
@@ -49,3 +55,4 @@ export async function listMyTransactions(userId: string, page: number, limit: nu
   const start = (page - 1) * limit;
   return merged.slice(start, start + limit);
 }
+
