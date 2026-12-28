@@ -6,8 +6,11 @@ import { createCycle, moveCycle } from './cycles.helpers.js';
 import { applyTrustChange } from '../trust/trust.service.js';
 import { assertTransactionAllowed } from '../risk/risk.service.js';
 import { audit } from '../audit/audit.service.js';
+import { verifyTransactionPin } from '../auth/pin.service.js';
 
-export async function contribute(userId: string, cycleId: string) {
+export async function contribute(userId: string, cycleId: string, pin: string) {
+  await verifyTransactionPin(userId, pin);
+
   const cycleInfo = await prisma.cycle.findUnique({
     where: { id: cycleId },
     include: { group: { select: { contributionAmount: true } } },
@@ -27,7 +30,7 @@ export async function contribute(userId: string, cycleId: string) {
     }
 
     const member = await tx.groupMember.findUnique({
-      where: { groupId_userId: { groupId: cycle.groupId, userId } }, // composite unique key
+      where: { groupId_userId: { groupId: cycle.groupId, userId } },
     });
     if (!member) throw new AppError(403, 'You are not a member of this group');
 
@@ -69,7 +72,12 @@ export async function contribute(userId: string, cycleId: string) {
   });
 }
 
-export async function payoutCycle(cycleId: string, actorId: string) {
+export async function payoutCycle(cycleId: string, actorId: string, pin?: string) {
+  if (actorId !== 'SYSTEM') {
+    if (!pin) throw new AppError(400, 'Enter your 4-digit PIN to authorize payout');
+    await verifyTransactionPin(actorId, pin);
+  }
+
   return prisma.$transaction(async (tx) => {
     const cycle = await tx.cycle.findUniqueOrThrow({
       where: { id: cycleId },
@@ -96,7 +104,7 @@ export async function payoutCycle(cycleId: string, actorId: string) {
       toWalletId: recipientWallet.id,
       amount: pot,
       type: 'PAYOUT',
-      reference: `payout:${cycleId}`, // unique: a cycle can only be paid once
+      reference: `payout:${cycleId}`,
       description: `Cycle ${cycle.number} payout`,
     });
 

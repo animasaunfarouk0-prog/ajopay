@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { clearSession, getSession } from '../lib/api'
+import { api, clearSession, getSession } from '../lib/api'
 import Logo from './Logo'
 
 const IDLE_MS = 2 * 60 * 1000 // Lock after 2 minutes of inactivity
@@ -9,18 +9,20 @@ export default function PinLock() {
   const { pathname } = useLocation()
   const session = getSession()
   const userId = session?.user.id
-  const storageKey = userId ? `ajopay_pin_${userId}` : ''
+  const storageKey = userId ? `ajopay_has_pin_${userId}` : ''
 
-  const [savedPin, setSavedPin] = useState<string | null>(() =>
-    storageKey ? localStorage.getItem(storageKey) : null
+  const [hasPin, setHasPin] = useState<boolean>(() =>
+    storageKey ? localStorage.getItem(storageKey) === '1' : false
   )
-  const [locked, setLocked] = useState<boolean>(() => Boolean(userId && !savedPin) || Boolean(savedPin))
-  const [step, setStep] = useState<'create' | 'confirm' | 'unlock'>(() =>
-    savedPin ? 'unlock' : 'create'
+  const [locked, setLocked] = useState<boolean>(() => Boolean(userId))
+  const [step, setStep] = useState<'verify-old' | 'create' | 'confirm' | 'unlock'>(() =>
+    hasPin ? 'unlock' : 'create'
   )
   const [changing, setChanging] = useState(false)
   const [digits, setDigits] = useState('')
+  const [oldPin, setOldPin] = useState('')
   const [firstPin, setFirstPin] = useState('')
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const hiddenAt = useRef<number | null>(null)
 
@@ -30,8 +32,8 @@ export default function PinLock() {
       setLocked(false)
       return
     }
-    const existing = localStorage.getItem(`ajopay_pin_${userId}`)
-    setSavedPin(existing)
+    const existing = localStorage.getItem(`ajopay_has_pin_${userId}`) === '1'
+    setHasPin(existing)
     if (!existing) {
       setStep('create')
       setLocked(true)
@@ -42,19 +44,20 @@ export default function PinLock() {
   useEffect(() => {
     const onChangePin = () => {
       setDigits('')
+      setOldPin('')
       setFirstPin('')
       setError('')
       setChanging(true)
-      setStep('create')
+      setStep(hasPin ? 'verify-old' : 'create')
       setLocked(true)
     }
     window.addEventListener('ajopay:change-pin', onChangePin)
     return () => window.removeEventListener('ajopay:change-pin', onChangePin)
-  }, [])
+  }, [hasPin])
 
   // Track inactivity & app backgrounding
   useEffect(() => {
-    if (!userId || !savedPin) return
+    if (!userId || !hasPin) return
 
     let timer: ReturnType<typeof setTimeout>
     const resetTimer = () => {
@@ -90,12 +93,12 @@ export default function PinLock() {
       events.forEach((ev) => window.removeEventListener(ev, resetTimer))
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [userId, savedPin])
+  }, [userId, hasPin])
 
   if (!session || !locked) return null
 
   const handleDigit = (d: string) => {
-    if (digits.length >= 4) return
+    if (busy || digits.length >= 4) return
     const next = digits + d
     setDigits(next)
     setError('')
@@ -105,7 +108,14 @@ export default function PinLock() {
     }
   }
 
-  const processPin = (code: string) => {
+  const processPin = async (code: string) => {
+    if (step === 'verify-old') {
+      setOldPin(code)
+      setDigits('')
+      setStep('create')
+      return
+    }
+
     if (step === 'create') {
       setFirstPin(code)
       setDigits('')
@@ -121,21 +131,38 @@ export default function PinLock() {
         setStep('create')
         return
       }
-      localStorage.setItem(storageKey, code)
-      setSavedPin(code)
-      setDigits('')
-      setChanging(false)
-      setLocked(false)
+      try {
+        setBusy(true)
+        await api('/auth/pin', { pin: code, currentPin: changing ? oldPin : undefined })
+        localStorage.setItem(storageKey, '1')
+        setHasPin(true)
+        setDigits('')
+        setOldPin('')
+        setFirstPin('')
+        setChanging(false)
+        setLocked(false)
+      } catch (err) {
+        setError((err as Error).message)
+        setDigits('')
+        setFirstPin('')
+        setStep(changing ? 'verify-old' : 'create')
+      } finally {
+        setBusy(false)
+      }
       return
     }
 
     if (step === 'unlock') {
-      if (code === savedPin) {
+      try {
+        setBusy(true)
+        await api('/auth/pin/verify', { pin: code })
         setDigits('')
         setLocked(false)
-      } else {
-        setError('Incorrect PIN. Please try again.')
+      } catch (err) {
+        setError((err as Error).message)
         setDigits('')
+      } finally {
+        setBusy(false)
       }
     }
   }
@@ -147,6 +174,7 @@ export default function PinLock() {
 
   const handleCancelChange = () => {
     setDigits('')
+    setOldPin('')
     setFirstPin('')
     setError('')
     setChanging(false)
@@ -154,17 +182,19 @@ export default function PinLock() {
   }
 
   const titles = {
+    'verify-old': 'Enter your current PIN',
     create: changing ? 'Enter your new 4-digit PIN' : 'Create a 4-digit PIN',
     confirm: 'Confirm your 4-digit PIN',
     unlock: `Welcome back, ${session.user.name.split(' ')[0]}`,
   }
 
   const subtitles = {
+    'verify-old': 'Verify your existing PIN before setting a new one',
     create: changing
-      ? 'Choose a new 4-digit unlock PIN'
-      : 'Set a quick unlock PIN to protect your wallet',
+      ? 'Choose a new 4-digit transaction & unlock PIN'
+      : 'Set a 4-digit PIN to protect your wallet',
     confirm: 'Re-enter your PIN to finish setup',
-    unlock: 'Enter your 4-digit PIN to unlock Ajopay',
+    unlock: busy ? 'Verifying PIN…' : 'Enter your 4-digit PIN to unlock Ajopay',
   }
 
   return (
@@ -196,8 +226,9 @@ export default function PinLock() {
             <button
               key={num}
               type="button"
+              disabled={busy}
               onClick={() => handleDigit(num)}
-              className="rounded-2xl bg-white/10 py-4 active:bg-white/25"
+              className="rounded-2xl bg-white/10 py-4 active:bg-white/25 disabled:opacity-50"
             >
               {num}
             </button>
@@ -205,6 +236,7 @@ export default function PinLock() {
           {changing ? (
             <button
               type="button"
+              disabled={busy}
               onClick={handleCancelChange}
               className="rounded-2xl py-4 text-xs font-semibold text-blue-200 underline"
             >
@@ -213,6 +245,7 @@ export default function PinLock() {
           ) : (
             <button
               type="button"
+              disabled={busy}
               onClick={handleLogout}
               className="rounded-2xl py-4 text-xs font-semibold text-blue-200 underline"
             >
@@ -221,15 +254,17 @@ export default function PinLock() {
           )}
           <button
             type="button"
+            disabled={busy}
             onClick={() => handleDigit('0')}
-            className="rounded-2xl bg-white/10 py-4 active:bg-white/25"
+            className="rounded-2xl bg-white/10 py-4 active:bg-white/25 disabled:opacity-50"
           >
             0
           </button>
           <button
             type="button"
+            disabled={busy}
             onClick={() => setDigits((prev) => prev.slice(0, -1))}
-            className="rounded-2xl bg-white/10 py-4 text-xl active:bg-white/25"
+            className="rounded-2xl bg-white/10 py-4 text-xl active:bg-white/25 disabled:opacity-50"
             aria-label="Backspace"
           >
             ⌫

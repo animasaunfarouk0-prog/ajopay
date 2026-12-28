@@ -1,10 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+
 import Header from '../components/Header'
 import Card from '../components/Card'
 import Button from '../components/Button'
 import Input from '../components/Input'
 import Alert from '../components/Alert'
+import PinPrompt from '../components/PinPrompt'
 import { ask, notify } from '../components/Popups'
 import { api, getSession } from '../lib/api'
 import { naira, useApi } from '../lib/wallet'
@@ -15,6 +17,8 @@ type Details = Omit<Group, '_count'> & {
   status: string; adminId: string; minTrustScore: number; joinCode: string | null
   members: { id: string; name: string; trustScore: number; hasPaid: boolean }[]
 }
+
+
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -140,6 +144,7 @@ export function GroupPage() {
   const [version, setVersion] = useState(0)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pinRequest, setPinRequest] = useState<{ path: string; title: string; subtitle: string } | null>(null)
   const { data, error: loadError } = useApi<Details>(`/groups/${id}?v=${version}`)
   const mine = useApi<{ status: string } | null>(`/groups/${id}/my-request?v=${version}`)
   const [last, setLast] = useState<Details>()
@@ -148,7 +153,7 @@ export function GroupPage() {
   const userId = getSession()?.user.id
 
   async function act(path: string, question?: string, body: object = {}) {
-    if (question && !(await ask(question))) return
+    if (question && !window.confirm(question)) return
     setError('')
     setBusy(true)
     try {
@@ -176,6 +181,19 @@ export function GroupPage() {
 
   return (
     <Screen title={g.name}>
+      {pinRequest && (
+        <PinPrompt
+          title={pinRequest.title}
+          subtitle={pinRequest.subtitle}
+          onCancel={() => setPinRequest(null)}
+          onConfirm={(pin) => {
+            const target = pinRequest.path
+            setPinRequest(null)
+            act(target, undefined, { pin })
+          }}
+        />
+      )}
+
       <p className="font-semibold">{g.status} · {naira(g.contributionAmount)} every {g.frequencyDays} days</p>
       <p>{g.members.length} of {g.maxMembers} members · Minimum trust score {g.minTrustScore}</p>
 
@@ -208,21 +226,37 @@ export function GroupPage() {
           <p>Due {new Date(cycle.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</p>
 
           {cycle.status === 'COLLECTING' && me && !me.hasPaid && (
-            <Button disabled={busy}
-              onClick={() => act(`/cycles/${cycle.id}/contribute`, `Pay ${naira(g.contributionAmount)} from your wallet?`)}>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                setPinRequest({
+                  path: `/cycles/${cycle.id}/contribute`,
+                  title: `Pay ${naira(g.contributionAmount)}`,
+                  subtitle: `Enter your 4-digit PIN to pay Cycle ${cycle.number}`,
+                })
+              }
+            >
               Pay my contribution
             </Button>
           )}
           {cycle.status === 'COLLECTING' && me?.hasPaid && <Alert type="success" title="You’ve paid this cycle." />}
           {cycle.status === 'READY_FOR_PAYOUT' && isAdmin && (
-            <Button disabled={busy}
-              onClick={() => act(`/cycles/${cycle.id}/payout`, `Pay out ${pot} to ${recipient?.name}? This can’t be undone.`)}>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                setPinRequest({
+                  path: `/cycles/${cycle.id}/payout`,
+                  title: `Pay out ${pot}`,
+                  subtitle: `Enter your 4-digit PIN to release funds to ${recipient?.name}`,
+                })
+              }
+            >
               Pay out
             </Button>
           )}
           {cycle.status === 'READY_FOR_PAYOUT' && !isAdmin && <p>Everyone has paid. Waiting for the creator to pay out.</p>}
         </Card>
-      )}
+)}
 
       {g.status === 'COMPLETED' && <Alert type="success" title="All cycles have been paid out." />}
 

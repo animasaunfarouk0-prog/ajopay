@@ -59,7 +59,10 @@ model User {
   id                  String         @id @default(uuid())
   email               String         @unique
   name                String
-  passwordHash        String         // NEVER store the real password
+  passwordHash        String        
+  pinHash             String?
+  pinAttempts         Int       @default(0)
+  pinLockedUntil      DateTime? // NEVER store the real password
   role                Role           @default(USER)
   kycTier             Int            @default(1) // simulated KYC level: higher tier = higher limits
   trustScore          Int            @default(50) // 0 to 100
