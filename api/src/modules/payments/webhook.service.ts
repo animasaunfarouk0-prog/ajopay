@@ -19,17 +19,25 @@ export async function processChargeSuccess(event: PaystackEvent) {
 
     const payment = await tx.payment.findUnique({ where: { reference } });
 
-
     if (!payment) return;                         // not one of our payments
-    if (payment.status === 'SUCCESS') return;     // already credited (this line was missing)
+    if (payment.status === 'SUCCESS') return;     // already credited
 
     if (payment.amount !== amount) {              // never trust the amount blindly
       await tx.payment.update({ where: { id: payment.id }, data: { status: 'FAILED' } });
       return;
     }
 
-    const userWallet = await tx.wallet.findUniqueOrThrow({ where: { userId: payment.userId } });
-    const clearing = await tx.wallet.findUniqueOrThrow({ where: { systemKey: 'PAYSTACK_CLEARING' } });
+    const userWallet = await tx.wallet.upsert({
+      where: { userId: payment.userId },
+      update: {},
+      create: { userId: payment.userId, type: 'USER' },
+    });
+
+    const clearing = await tx.wallet.upsert({
+      where: { systemKey: 'PAYSTACK_CLEARING' },
+      update: {},
+      create: { systemKey: 'PAYSTACK_CLEARING', type: 'SYSTEM' },
+    });
 
     await transfer(tx, {
       fromWalletId: clearing.id,
