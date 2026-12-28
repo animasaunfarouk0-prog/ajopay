@@ -4,6 +4,10 @@
 @tailwind components;
 @tailwind utilities;
 
+html,
+body {
+  overscroll-behavior-y: contain;
+}
 
 /* Hide scrollbars while keeping scrolling functional */
 * {
