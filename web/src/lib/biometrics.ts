@@ -1,16 +1,21 @@
-const toBase64 = (buf: ArrayBuffer) =>
-  btoa(String.fromCharCode(...new Uint8Array(buf)))
-
-const fromBase64 = (str: string) =>
-  Uint8Array.from(atob(str), (c) => c.charCodeAt(0))
-
-export async function isBiometricSupported(): Promise<boolean> {
-  if (!window.PublicKeyCredential || !navigator.credentials) return false
-  try {
-    return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
-  } catch {
-    return false
+function bufToBase64Url(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf)
+  let binary = ''
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i])
   }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function base64UrlToBuf(str: string): Uint8Array {
+  const base64 = str.replace(/-/g, '+').replace(/_/g, '/')
+  const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
+  const binary = atob(padded)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return bytes
 }
 
 export function hasBiometricEnabled(userId: string): boolean {
@@ -18,6 +23,10 @@ export function hasBiometricEnabled(userId: string): boolean {
 }
 
 export async function registerBiometric(user: { id: string; email: string; name: string }): Promise<boolean> {
+  if (!window.PublicKeyCredential || !navigator.credentials) {
+    throw new Error('Biometrics are not supported in this browser. Open in Chrome or Safari.')
+  }
+
   const challenge = crypto.getRandomValues(new Uint8Array(32))
   const userIdBytes = new TextEncoder().encode(user.id)
 
@@ -31,8 +40,8 @@ export async function registerBiometric(user: { id: string; email: string; name:
         displayName: user.name,
       },
       pubKeyCredParams: [
-        { type: 'public-key', alg: -7 },   // ES256
-        { type: 'public-key', alg: -257 }, // RS256
+        { type: 'public-key', alg: -7 },
+        { type: 'public-key', alg: -257 },
       ],
       authenticatorSelection: {
         authenticatorAttachment: 'platform',
@@ -43,13 +52,13 @@ export async function registerBiometric(user: { id: string; email: string; name:
   })) as PublicKeyCredential | null
 
   if (!cred) return false
-  localStorage.setItem(`ajopay_bio_${user.id}`, toBase64(cred.rawId))
+  localStorage.setItem(`ajopay_bio_${user.id}`, bufToBase64Url(cred.rawId))
   return true
 }
 
 export async function verifyBiometric(userId: string): Promise<boolean> {
   const savedId = localStorage.getItem(`ajopay_bio_${userId}`)
-  if (!savedId) return false
+  if (!savedId || !navigator.credentials) return false
 
   const challenge = crypto.getRandomValues(new Uint8Array(32))
   const assertion = await navigator.credentials.get({
@@ -59,8 +68,7 @@ export async function verifyBiometric(userId: string): Promise<boolean> {
       allowCredentials: [
         {
           type: 'public-key',
-          id: fromBase64(savedId),
-          transports: ['internal'],
+          id: base64UrlToBuf(savedId),
         },
       ],
       userVerification: 'required',

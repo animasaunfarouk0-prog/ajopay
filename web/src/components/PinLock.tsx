@@ -5,6 +5,12 @@ import { hasBiometricEnabled, verifyBiometric } from '../lib/biometrics'
 import Logo from './Logo'
 
 const IDLE_MS = 2 * 60 * 1000 // Lock after 2 minutes of inactivity
+const LAST_ACTIVE_KEY = 'ajopay_last_active'
+
+function isIdleExpired(): boolean {
+  const last = Number(localStorage.getItem(LAST_ACTIVE_KEY) || 0)
+  return last > 0 && Date.now() - last >= IDLE_MS
+}
 
 export default function PinLock() {
   const { pathname } = useLocation()
@@ -15,7 +21,12 @@ export default function PinLock() {
   const [hasPin, setHasPin] = useState<boolean>(() =>
     storageKey ? localStorage.getItem(storageKey) === '1' : false
   )
-  const [locked, setLocked] = useState<boolean>(() => Boolean(userId))
+  const [locked, setLocked] = useState<boolean>(() => {
+    if (!userId) return false
+    const pinSet = localStorage.getItem(`ajopay_has_pin_${userId}`) === '1'
+    if (!pinSet) return true
+    return isIdleExpired()
+  })
   const [step, setStep] = useState<'verify-old' | 'create' | 'confirm' | 'unlock'>(() =>
     hasPin ? 'unlock' : 'create'
   )
@@ -29,24 +40,32 @@ export default function PinLock() {
 
   const canUseBiometric = Boolean(userId && hasBiometricEnabled(userId))
 
+  const markActive = () => {
+    localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()))
+  }
+
   const triggerFingerprint = async () => {
     if (!userId || !hasBiometricEnabled(userId) || busy) return
     try {
       setBusy(true)
+      setError('')
       const ok = await verifyBiometric(userId)
       if (ok) {
+        markActive()
         setDigits('')
-        setError('')
         setLocked(false)
       }
-    } catch {
-      // User dismissed or canceled fingerprint prompt; allow 4-digit PIN fallback
+    } catch (err) {
+      const msg = (err as Error).message || ''
+      if (!msg.toLowerCase().includes('abort') && !msg.toLowerCase().includes('cancel')) {
+        setError('Fingerprint failed. Enter your 4-digit PIN instead.')
+      }
     } finally {
       setBusy(false)
     }
   }
 
-  // Re-check session & PIN whenever route changes (e.g., right after login/register)
+  // Re-check session & PIN whenever route changes
   useEffect(() => {
     if (!userId) {
       setLocked(false)
@@ -57,16 +76,10 @@ export default function PinLock() {
     if (!existing) {
       setStep('create')
       setLocked(true)
+    } else if (!locked) {
+      markActive()
     }
-  }, [userId, pathname])
-
-  // Auto-trigger fingerprint when lock screen opens in unlock mode
-  useEffect(() => {
-    if (session && locked && step === 'unlock' && canUseBiometric) {
-      triggerFingerprint()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locked, step])
+  }, [userId, pathname, locked])
 
   // Listen for "Change PIN" trigger from Account page
   useEffect(() => {
@@ -89,6 +102,7 @@ export default function PinLock() {
 
     let timer: ReturnType<typeof setTimeout>
     const resetTimer = () => {
+      if (!locked) markActive()
       clearTimeout(timer)
       timer = setTimeout(() => {
         setDigits('')
@@ -102,6 +116,7 @@ export default function PinLock() {
     const onVisibility = () => {
       if (document.hidden) {
         hiddenAt.current = Date.now()
+        markActive()
       } else if (hiddenAt.current && Date.now() - hiddenAt.current >= IDLE_MS) {
         setDigits('')
         setError('')
@@ -121,7 +136,7 @@ export default function PinLock() {
       events.forEach((ev) => window.removeEventListener(ev, resetTimer))
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [userId, hasPin])
+  }, [userId, hasPin, locked])
 
   if (!session || !locked) return null
 
@@ -163,6 +178,7 @@ export default function PinLock() {
         setBusy(true)
         await api('/auth/pin', { pin: code, currentPin: changing ? oldPin : undefined })
         localStorage.setItem(storageKey, '1')
+        markActive()
         setHasPin(true)
         setDigits('')
         setOldPin('')
@@ -184,6 +200,7 @@ export default function PinLock() {
       try {
         setBusy(true)
         await api('/auth/pin/verify', { pin: code })
+        markActive()
         setDigits('')
         setLocked(false)
       } catch (err) {
@@ -196,11 +213,13 @@ export default function PinLock() {
   }
 
   const handleLogout = () => {
+    localStorage.removeItem(LAST_ACTIVE_KEY)
     clearSession()
     window.location.assign('/login')
   }
 
   const handleCancelChange = () => {
+    markActive()
     setDigits('')
     setOldPin('')
     setFirstPin('')
