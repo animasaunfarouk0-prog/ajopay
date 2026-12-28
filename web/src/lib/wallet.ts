@@ -4,6 +4,7 @@ import { api, getSession } from './api'
 export type Line = {
   id: string
   amount: number
+  status?: 'SUCCESS' | 'FAILED'
   journal: { type: string; description: string; createdAt: string; reference: string }
 }
 
