@@ -7,7 +7,7 @@ import Button from '../components/Button'
 import Input from '../components/Input'
 import Alert from '../components/Alert'
 import PinPrompt from '../components/PinPrompt'
-import { ask, notify } from '../components/Popups'
+import { notify } from '../components/Popups'
 import { api, getSession } from '../lib/api'
 import { naira, useApi } from '../lib/wallet'
 
