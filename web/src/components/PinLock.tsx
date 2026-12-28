@@ -68,20 +68,38 @@ export default function PinLock() {
     }
   };
 
-  // Re-check session & PIN whenever route changes
+  // Re-check session & server PIN status whenever route changes
   useEffect(() => {
     if (!userId) {
       setLocked(false);
       return;
     }
-    const existing = localStorage.getItem(`ajopay_has_pin_${userId}`) === "1";
-    setHasPin(existing);
-    if (!existing) {
-      setStep("create");
-      setLocked(true);
-    } else if (!locked) {
-      markActive();
+
+    const localFlag = localStorage.getItem(`ajopay_has_pin_${userId}`) === "1";
+    if (localFlag) {
+      setHasPin(true);
+      if (!locked) markActive();
+      return;
     }
+
+    // Check server so logging in on a new device asks to UNLOCK instead of CREATE
+    api<{ pinHash?: string | null; hasPin?: boolean }>("/auth/me")
+      .then((me) => {
+        const serverHasPin = Boolean(me.hasPin ?? me.pinHash);
+        if (serverHasPin) {
+          localStorage.setItem(`ajopay_has_pin_${userId}`, "1");
+          setHasPin(true);
+          setStep("unlock");
+          setLocked(true);
+        } else {
+          setStep("create");
+          setLocked(true);
+        }
+      })
+      .catch(() => {
+        setStep("create");
+        setLocked(true);
+      });
   }, [userId, pathname, locked]);
 
   // Listen for "Change PIN" trigger from Account page
@@ -194,7 +212,18 @@ export default function PinLock() {
         setChanging(false);
         setLocked(false);
       } catch (err) {
-        setError((err as Error).message);
+        const msg = (err as Error).message;
+        if (msg.includes("Current PIN is required")) {
+          localStorage.setItem(storageKey, "1");
+          setHasPin(true);
+          setChanging(false);
+          setDigits("");
+          setFirstPin("");
+          setError("You already have a PIN set. Enter it to unlock.");
+          setStep("unlock");
+          return;
+        }
+        setError(msg);
         setDigits("");
         setFirstPin("");
         setStep(changing ? "verify-old" : "create");
@@ -280,7 +309,7 @@ export default function PinLock() {
             onClick={triggerFingerprint}
             className="mx-auto mt-6 flex items-center gap-2 rounded-full bg-white/15 px-5 py-2.5 text-sm font-semibold text-white active:bg-white/25 disabled:opacity-50"
           >
-            <span></span> Use Fingerprint
+            <span>👆</span> Use Fingerprint
           </button>
         )}
 
@@ -305,7 +334,7 @@ export default function PinLock() {
               {num}
             </button>
           ))}
-          {changing ? (
+                    {changing ? (
             <button
               type="button"
               disabled={busy}
