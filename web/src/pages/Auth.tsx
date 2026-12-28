@@ -10,6 +10,7 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
   const isRegister = mode === 'register'
   const [error, setError] = useState('')
   const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -23,8 +24,9 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
     } catch (err) {
       setError((err as Error).message)
     }
-  }
+     finally { setBusy(false) }
 
+  }
   const tab = (active: boolean) =>
     `flex-1 rounded-xl py-3.5 text-center font-semibold ${active ? 'bg-navy text-white' : 'bg-stone-100'}`
 
@@ -50,7 +52,7 @@ export default function Auth({ mode }: { mode: 'login' | 'register' }) {
               <Input label="Confirm password" name="confirm" type="password" required />
             )}
             {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
-            <Button type="submit">{isRegister ? 'Create account' : 'Log in'}</Button>
+            <Button type="submit" disabled={busy}> {busy ? 'Please wait…' : isRegister ? 'Create account' : 'Log in'}</Button>
           </form>
         </Card>
         <p className="py-6 text-center text-sm text-slate-400">Test mode, demo only</p>

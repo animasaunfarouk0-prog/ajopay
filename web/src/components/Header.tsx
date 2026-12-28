@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import Logo from './Logo'
 import { clearSession, getSession } from '../lib/api'
 
@@ -14,13 +14,27 @@ const links = [
 
 export default function Header() {
   const [open, setOpen] = useState(false)
+  const navigate = useNavigate() // <-- ADDED
+  const { pathname } = useLocation() // <-- ADDED
   const isAdmin = getSession()?.user.role === 'ADMIN'
   const visibleLinks = isAdmin ? [...links.slice(0, -1), ['/admin', 'Admin'], links[links.length - 1]] : links
 
   return (
     <div>
       <div className="flex items-center justify-between">
-        <Logo light />
+        {/* <-- ADDED: Back button on subpages */}
+        <div className="flex items-center gap-3">
+          {pathname !== '/wallet' && (
+            <button
+              onClick={() => navigate(-1)}
+              aria-label="Back"
+              className="text-2xl font-bold text-white"
+            >
+              ←
+            </button>
+          )}
+          <Logo light />
+        </div>
         <button onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open} className="text-3xl text-white">
           {open ? '✕' : '☰'}
         </button>

@@ -38,18 +38,27 @@ function Check({ wallet }: { wallet: Wallet }) {
 }
 
 export default function Admin() {
+  const [tab, setTab] = useState('Flags')
+  const [status, setStatus] = useState('OPEN')
   const [version, setVersion] = useState(0)
-  const flags = useApi<Flag[]>(`/admin/flags?status=OPEN&v=${version}`)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const flags = useApi<Flag[]>(`/admin/flags?status=${status}&v=${version}`) 
   const wallets = useApi<Wallet[]>('/admin/wallets')
 
-  async function review(id: string, status: string) {
+  async function review(id: string, nextStatus: string) {
+    setError('')
+    setBusy(true)
     try {
-      await api(`/admin/flags/${id}`, { status }, 'PATCH')
+      await api(`/admin/flags/${id}`, { status: nextStatus }, 'PATCH')
       setVersion((v) => v + 1)
     } catch (err) {
-      window.alert((err as Error).message)
+      setError((err as Error).message)
     }
+    setBusy(false)
   }
+
+  const errMsg = error || flags.error || wallets.error
 
   return (
     <main className="mx-auto min-h-screen max-w-md bg-slate-50 font-sans">
@@ -58,24 +67,48 @@ export default function Admin() {
         <h1 className="mt-4 text-3xl font-bold">Admin</h1>
       </header>
       <div className="space-y-3 p-4">
-        {(flags.error ?? wallets.error) && <p className="text-rose-700">{flags.error ?? wallets.error}</p>}
-        <h2 className="font-bold">Open flags</h2>
-        {flags.data?.length === 0 && <p>No open flags</p>}
-        {flags.data?.map((f) => (
-          <Card key={f.id} className="space-y-2">
-            {/* <-- EDITED: Replaced single name/email line with full rule, user, date, and JSON details */}
-            <p className="font-bold">{rules[f.rule] ?? f.rule}</p>
-            <p>{f.user.name} · {f.user.email}</p>
-            <p className="text-sm text-slate-500">{new Date(f.createdAt).toLocaleString('en-GB')}</p>
-            <p>{describe(f)}</p>
-            <Button onClick={() => review(f.id, 'REVIEWED')}>Mark reviewed</Button>
-            <Button variant="secondary" onClick={() => review(f.id, 'DISMISSED')}>Dismiss</Button>
-          </Card>
-        ))}
-        <h2 className="font-bold">Wallet checks</h2>
-        {wallets.data?.map((w) => <Check key={w.id} wallet={w} />)}
+        <div className="flex gap-2">
+          {['Flags', 'Wallets'].map((t) => ( // <-- EDITED: removed 'Admins'
+            <Button key={t} variant={tab === t ? 'primary' : 'secondary'} onClick={() => setTab(t)}>{t}</Button>
+          ))}
+        </div>
+
+        {errMsg && <p role="alert" className="text-rose-700">{errMsg}</p>}
+
+        {tab === 'Flags' && (
+          <>
+            <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full rounded-xl bg-white p-3">
+              <option>OPEN</option>
+              <option>REVIEWED</option>
+              <option>DISMISSED</option>
+            </select>
+
+            <h2 className="font-bold">{status[0] + status.slice(1).toLowerCase()} flags</h2>
+            {flags.data?.length === 0 && <p>No {status.toLowerCase()} flags</p>} 
+            {flags.data?.map((f) => (
+              <Card key={f.id} className="space-y-2">
+                <p className="font-bold">{rules[f.rule] ?? f.rule}</p>
+                <p>{f.user.name} · {f.user.email}</p>
+                <p className="text-sm text-slate-500">{new Date(f.createdAt).toLocaleString('en-GB')}</p>
+                <p>{describe(f)}</p>
+                {status === 'OPEN' && (
+                  <>
+                    <Button disabled={busy} onClick={() => review(f.id, 'REVIEWED')}>Mark reviewed</Button>
+                    <Button disabled={busy} variant="secondary" onClick={() => review(f.id, 'DISMISSED')}>Dismiss</Button>
+                  </>
+                )}
+              </Card>
+            ))}
+          </>
+        )}
+
+        {tab === 'Wallets' && (
+          <>
+            <h2 className="font-bold">Wallet checks</h2>
+            {wallets.data?.map((w) => <Check key={w.id} wallet={w} />)}
+          </>
+        )}
       </div>
     </main>
   )
 }
- 

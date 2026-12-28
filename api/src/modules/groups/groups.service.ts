@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { randomInt } from 'node:crypto';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 import { createCycle } from '../cycles/cycles.helpers.js';
@@ -9,12 +9,18 @@ type CreateGroupInput = {
 };
 
 export async function createGroup(adminId: string, input: CreateGroupInput) {
+    const creator = await prisma.user.findUniqueOrThrow({ where: { id: adminId } });
+    if (creator.trustScore < input.minTrustScore) {
+        throw new AppError(400, `Your trust score is ${creator.trustScore}, so the minimum can't be higher than that`);
+    }
+
     return prisma.group.create({
         data: {
             ...input,
             adminId,
             wallet: { create: { type: 'GROUP' } },
             members: { create: { userId: adminId, payoutPosition: 1 } },
+            joinCode: String(randomInt(100000, 1000000)),
         },
     });
 }
@@ -52,7 +58,7 @@ export async function joinGroup(userId: string, groupId: string) {
         return await tx.joinRequest.upsert({
             where: { groupId_userId: { groupId, userId } },
             create: { groupId, userId },
-            update: {},
+            update: { status: 'PENDING' }, 
         });
     });
 }
@@ -60,15 +66,18 @@ export async function joinGroup(userId: string, groupId: string) {
 
 export const listRequests = (groupId: string) =>
     prisma.joinRequest.findMany({
-        where: { groupId },
+        where: { groupId, status: 'PENDING' }, 
         select: { user: { select: { id: true, name: true, trustScore: true } } },
     });
 
 
 export async function decideRequest(groupId: string, userId: string, approve: boolean) {
     await prisma.$transaction(async (tx) => {
-        await tx.joinRequest.delete({ where: { groupId_userId: { groupId, userId } } });
-        if (!approve) return;
+        
+        const where = { groupId_userId: { groupId, userId } };
+        if (!approve) { await tx.joinRequest.update({ where, data: { status: 'REJECTED' } }); return; }
+        await tx.joinRequest.delete({ where });
+
         const group = await tx.group.findUniqueOrThrow({
             where: { id: groupId },
             include: { _count: { select: { members: true } } },
@@ -131,4 +140,25 @@ export async function listMyGroups(userId: string) {
         include: { _count: { select: { members: true } } },
         orderBy: { createdAt: 'desc' },
     });
+}
+
+
+export async function setOrder(groupId: string, userIds: string[]) {
+  await prisma.$transaction(async (tx) => {
+    const group = await tx.group.findUniqueOrThrow({ where: { id: groupId }, include: { members: true } });
+    if (group.status !== 'OPEN') throw new AppError(400, 'The order is locked once the group starts');
+    const ids = new Set(group.members.map((m) => m.userId));
+    if (userIds.length !== ids.size || new Set(userIds).size !== ids.size || !userIds.every((u) => ids.has(u))) {
+      throw new AppError(400, 'Include every member once');
+    }
+    // two passes, so positions never clash
+    for (const offset of [ids.size, 0]) {
+      for (const [i, userId] of userIds.entries()) {
+        await tx.groupMember.update({
+          where: { groupId_userId: { groupId, userId } },
+          data: { payoutPosition: offset + i + 1 },
+        });
+      }
+    }
+  });
 }

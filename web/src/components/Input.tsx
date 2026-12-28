@@ -5,6 +5,7 @@ type Props = InputHTMLAttributes<HTMLInputElement> & { label: string; error?: st
 export default function Input({ label, error, type, ...props }: Props) {
   const [show, setShow] = useState(false)
   const isPassword = type === 'password'
+  const [invalid, setInvalid] = useState('')
 
   return (
     <div className="text-left text-sm font-semibold text-slate-700">
@@ -15,6 +16,14 @@ export default function Input({ label, error, type, ...props }: Props) {
             type={isPassword && show ? 'text' : type}
             className={`w-full rounded-xl bg-stone-100 p-4 text-base font-normal ${isPassword ? 'pr-16' : ''}`}
             {...props}
+            onInvalid={(e) => {
+              e.preventDefault()
+              setInvalid(e.currentTarget.validationMessage)
+            }}
+            onChange={(e) => {
+              setInvalid('')
+              props.onChange?.(e)
+            }}
           />
           {isPassword && (
             <button
@@ -27,7 +36,11 @@ export default function Input({ label, error, type, ...props }: Props) {
           )}
         </div>
       </label>
-      {error && <span role="alert" className="mt-1 block text-rose-700">{error}</span>}
+      {(invalid || error) && (
+        <span role="alert" className="mt-2 block rounded-lg bg-rose-50 p-2 text-rose-700">
+          ⚠ {invalid || error}
+        </span>
+      )}
     </div>
   )
 }

@@ -2,12 +2,15 @@ import { useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
 import Card from '../components/Card'
 import Button from '../components/Button'
-import { clearSession } from '../lib/api'
+import Input from '../components/Input'
+import Alert from '../components/Alert'
+import { notify } from '../components/Popups'
+import { api, clearSession } from '../lib/api'
 import { useApi } from '../lib/wallet'
 
 export default function Account() {
   const navigate = useNavigate()
-  const { data, error } = useApi<{ name: string; email: string; kycTier: number; trustScore: number }>('/auth/me')
+  const { data, error, reload } = useApi<{ name: string; email: string; kycTier: number; trustScore: number }>('/auth/me')
 
   return (
     <main className="mx-auto min-h-screen max-w-md bg-slate-50 pb-6 font-sans">
@@ -16,7 +19,7 @@ export default function Account() {
         <h1 className="mt-4 text-3xl font-bold">Account</h1>
       </header>
       <div className="space-y-4 p-4">
-        {error && <p role="alert" className="text-rose-700">{error}</p>}
+        {error && <Alert title={error} />}
         <Card>
           <h2 className="text-xl font-bold">{data?.name ?? '…'}</h2>
           <p className="text-slate-500">{data?.email}</p>
@@ -25,7 +28,35 @@ export default function Account() {
           <p>KYC tier: <b>{data?.kycTier ?? '…'}</b></p>
           <p>Trust score: <b>{data?.trustScore ?? '…'}/100</b></p>
         </Card>
-        <Button variant="secondary" onClick={() => { clearSession(); navigate('/login') }}>Log out</Button>
+
+        {data && data.kycTier < 3 && (
+          <form
+            className="space-y-3"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              try {
+                await api('/auth/kyc', { testId: new FormData(e.currentTarget).get('testId') })
+                reload()
+                notify('Your tier has been upgraded', 'success')
+              } catch (err) {
+                notify((err as Error).message)
+              }
+            }}
+          >
+            <Input
+              label="Demo ID: any 11 digits, NOT your real NIN"
+              name="testId"
+              inputMode="numeric"
+              pattern="[0-9]{11}"
+              required
+            />
+            <Button type="submit">Upgrade to Tier {data.kycTier + 1}</Button>
+          </form>
+        )}
+
+        <Button variant="secondary" onClick={() => { clearSession(); navigate('/login') }}>
+          Log out
+        </Button>
       </div>
     </main>
   )

@@ -56,22 +56,22 @@ enum FlagStatus {
 }
 
 model User {
-  id            String        @id @default(uuid())
-  email         String        @unique
-  name          String
-  passwordHash  String        // NEVER store the real password
-  role          Role          @default(USER)
-  kycTier       Int           @default(1) // simulated KYC level: higher tier = higher limits
-  trustScore    Int           @default(50) // 0 to 100
-  createdAt     DateTime      @default(now())
-  wallet        Wallet?
-  payments      Payment[]
-  memberships   GroupMember[]
-  contributions Contribution[]
-  riskFlags     RiskFlag[]
-  resetTokenHash      String?   @unique
+  id                  String         @id @default(uuid())
+  email               String         @unique
+  name                String
+  passwordHash        String         // NEVER store the real password
+  role                Role           @default(USER)
+  kycTier             Int            @default(1) // simulated KYC level: higher tier = higher limits
+  trustScore          Int            @default(50) // 0 to 100
+  createdAt           DateTime       @default(now())
+  wallet              Wallet?
+  payments            Payment[]
+  memberships         GroupMember[]
+  contributions       Contribution[]
+  riskFlags           RiskFlag[]
+  resetTokenHash      String?        @unique
   resetTokenExpiresAt DateTime?
-  joinRequests JoinRequest[]
+  joinRequests        JoinRequest[]
 }
 
 // A wallet holds money. It belongs to a user, a group, or the system itself.
@@ -143,6 +143,7 @@ model Group {
   members            GroupMember[]
   cycles             Cycle[]
   joinRequests       JoinRequest[]
+  joinCode           String?       @unique
 }
 
 model GroupMember {
@@ -208,8 +209,10 @@ model AuditLog {
 model JoinRequest {
   groupId String
   userId  String
+  status  String @default("PENDING") // <-- ADDED
   group   Group  @relation(fields: [groupId], references: [id])
   user    User   @relation(fields: [userId], references: [id])
 
   @@id([groupId, userId])
 }
+

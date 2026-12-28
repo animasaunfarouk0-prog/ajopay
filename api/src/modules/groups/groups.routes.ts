@@ -1,16 +1,16 @@
+import { rateLimit } from 'express-rate-limit';
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { requireGroupAdmin } from '../../middleware/requireGroupAdmin.js';
 import { createGroupSchema, idParamSchema, decisionSchema } from './groups.schemas.js';
-import { createGroupController, listGroupsController, getGroupController, joinGroupController, startGroupController, myGroupsController, listRequestsController, decideRequestController,  } from './groups.controller.js';
+import { createGroupController, joinByCodeController, getGroupController, joinGroupController, startGroupController, myGroupsController, listRequestsController, decideRequestController, myRequestController, orderController, } from './groups.controller.js';
 
 
 const router = Router();
 
 router.post('/', authenticate, validate(createGroupSchema), createGroupController);
 
-router.get('/', authenticate, listGroupsController);
 
 router.get('/mine', authenticate, myGroupsController);
 
@@ -23,5 +23,13 @@ router.post('/:id/start', authenticate, validate(idParamSchema, 'params'), requi
 router.get('/:id/requests', authenticate, validate(idParamSchema, 'params'), requireGroupAdmin, listRequestsController);
 
 router.post('/:id/requests/:userId/:decision', authenticate, validate(decisionSchema, 'params'), requireGroupAdmin, decideRequestController);
+
+router.get('/:id/my-request', authenticate, validate(idParamSchema, 'params'), myRequestController);
+
+router.post('/:id/order', authenticate, validate(idParamSchema, 'params'), requireGroupAdmin, orderController);
+
+const codeLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 10, message: { success: false, message: 'Too many tries. Try later.' } });
+
+router.post('/join-by-code', authenticate, codeLimiter, joinByCodeController);
 
 export default router;

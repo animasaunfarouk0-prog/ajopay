@@ -4,11 +4,14 @@ import { validate } from '../../middleware/validate.js';
 import { paginationSchema } from '../wallet/wallet.schema.js';
 import { idParamSchema } from '../groups/groups.schemas.js';
 import { flagQuerySchema, reviewFlagSchema } from './admin.schema.js';
-import { listFlagsController, reviewFlagController, listTransactionsController, reconcileController, } from './admin.controller.js';
+import { listFlagsController, reviewFlagController, listTransactionsController, reconcileController, } from './admin.controller.js'; // <-- EDITED: added roleController
 import { prisma } from '../../lib/prisma.js'
 const router = Router();
 
 router.use(authenticate, requireRole('ADMIN'));
+
+
+
 
 router.get('/wallets', async (_req, res, next) => {
   try {

@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import bcryptjs from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
@@ -22,12 +23,17 @@ export async function register(input: { email: string; name: string; password: s
 
     const passwordHash = await bcryptjs.hash(input.password, 12);
     const user = await prisma.user.create({
-        data: {
-            email: input.email,
-            name: input.name,
-            passwordHash,
-            wallet: { create: { type: 'USER' }},
-        },
+      data: {
+        email: input.email,
+        name: input.name,
+        passwordHash,
+        wallet: { create: { type: 'USER' } },
+      },
+    }).catch((err) => {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new AppError(409, 'Email already registered');
+      }
+      throw err;
     });
     return issueTokens(user);
 }

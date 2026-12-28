@@ -4,13 +4,15 @@ import Header from '../components/Header'
 import Card from '../components/Card'
 import Button from '../components/Button'
 import Input from '../components/Input'
+import Alert from '../components/Alert'
+import { ask, notify } from '../components/Popups'
 import { api, getSession } from '../lib/api'
 import { naira, useApi } from '../lib/wallet'
 
 type Group = { id: string; name: string; contributionAmount: number; frequencyDays: number; maxMembers: number; _count: { members: number } }
 type Details = Omit<Group, '_count'> & {
   currentCycle: { id: string; number: number; status: string; dueDate: string; recipientId: string } | null
-  status: string; adminId: string; minTrustScore: number
+  status: string; adminId: string; minTrustScore: number; joinCode: string | null
   members: { id: string; name: string; trustScore: number; hasPaid: boolean }[]
 }
 
@@ -26,16 +28,39 @@ function Screen({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-export function GroupList() {
-  const mine = useApi<Group[]>('/groups/mine')
-  const open = useApi<Group[]>('/groups')
-  const error = mine.error ?? open.error
+function JoinByCode() {
+  const navigate = useNavigate()
+  const [msg, setMsg] = useState('')
 
-  const list = (title: string, groups?: Group[]) => (
-    <>
-      <h2 className="text-xl font-bold text-navy">{title}</h2>
-      {groups?.length === 0 && <p className="text-slate-500">No groups yet</p>}
-      {groups?.map((g) => (
+  async function send(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    try {
+      const { id } = await api<{ id: string }>('/groups/join-by-code', { code: new FormData(e.currentTarget).get('code') })
+      navigate(`/groups/${id}`)
+    } catch (err) {
+      setMsg((err as Error).message)
+    }
+  }
+
+  return (
+    <form onSubmit={send} className="space-y-2">
+      <Input label="Have a group code?" name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required error={msg} />
+      <Button type="submit">Send request</Button>
+    </form>
+  )
+}
+
+export function GroupList() {
+  const { data, error } = useApi<Group[]>('/groups/mine')
+
+  return (
+    <Screen title="Groups">
+      <Link to="/groups/new" className="block rounded-xl bg-navy py-3.5 text-center font-semibold text-white">Create group</Link>
+      {error && <Alert title={error} />}
+      <JoinByCode />
+      <h2 className="text-xl font-bold text-navy">My groups</h2>
+      {data?.length === 0 && <p className="text-slate-500">No groups yet</p>}
+      {data?.map((g) => (
         <Link key={g.id} to={`/groups/${g.id}`} className="block">
           <Card>
             <h3 className="font-bold">{g.name}</h3>
@@ -44,15 +69,6 @@ export function GroupList() {
           </Card>
         </Link>
       ))}
-    </>
-  )
-
-  return (
-    <Screen title="Groups">
-      <Link to="/groups/new" className="block rounded-xl bg-navy py-3.5 text-center font-semibold text-white">Create group</Link>
-      {error && <p role="alert" className="text-rose-700">{error}</p>}
-      {list('My groups', mine.data)}
-      {list('Open groups', open.data)}
     </Screen>
   )
 }
@@ -89,7 +105,7 @@ export function CreateGroup() {
         <Input label="Frequency (days)" name="days" type="number" min={1} max={30} defaultValue={30} required />
         <Input label="Maximum members" name="max" type="number" min={2} max={20} defaultValue={10} required />
         <Input label="Minimum trust score" name="score" type="number" min={0} max={100} defaultValue={50} required />
-        {error && <p role="alert" className="text-rose-700">{error}</p>}
+        {error && <Alert title={error} />}
         <Button type="submit" disabled={busy}>Create group</Button>
       </form>
     </Screen>
@@ -106,7 +122,7 @@ function Requests({ id, onDone }: { id: string; onDone: () => void }) {
       setVersion((v) => v + 1)
       onDone()
     } catch (err) {
-      window.alert((err as Error).message)
+      notify((err as Error).message)
     }
   }
 
@@ -125,18 +141,18 @@ export function GroupPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const { data, error: loadError } = useApi<Details>(`/groups/${id}?v=${version}`)
+  const mine = useApi<{ status: string } | null>(`/groups/${id}/my-request?v=${version}`)
   const [last, setLast] = useState<Details>()
   if (data && data !== last) setLast(data)
-  const g = data ?? (last?.id === id ? last : undefined) // keeps the page visible while reloading
+  const g = data ?? (last?.id === id ? last : undefined)
   const userId = getSession()?.user.id
 
-  async function act(path: string, question?: string) {
-    if (question && !window.confirm(question)) return
+  async function act(path: string, question?: string, body: object = {}) {
+    if (question && !(await ask(question))) return
     setError('')
     setBusy(true)
     try {
-      await api(path, {})
-      if (path.endsWith('/join')) window.alert('Request sent. Waiting for the creator to approve.') // <-- ADDED (Step 3)
+      await api(path, body)
       setVersion((v) => v + 1)
     } catch (err) {
       setError((err as Error).message)
@@ -144,7 +160,7 @@ export function GroupPage() {
     setBusy(false)
   }
 
-  if (!g) return <Screen title="Group"><p>{loadError ?? 'Loading…'}</p></Screen>
+  if (!g) return <Screen title="Group">{loadError ? <Alert title={loadError} /> : <p>Loading…</p>}</Screen>
 
   const me = g.members.find((m) => m.id === userId)
   const isAdmin = g.adminId === userId
@@ -152,25 +168,37 @@ export function GroupPage() {
   const recipient = g.members.find((m) => m.id === cycle?.recipientId)
   const pot = naira(g.contributionAmount * g.members.length)
 
+  function moveUp(i: number) {
+    const userIds = g!.members.map((m) => m.id)
+    ;[userIds[i - 1], userIds[i]] = [userIds[i], userIds[i - 1]]
+    act(`/groups/${id}/order`, undefined, { userIds })
+  }
+
   return (
     <Screen title={g.name}>
       <p className="font-semibold">{g.status} · {naira(g.contributionAmount)} every {g.frequencyDays} days</p>
       <p>{g.members.length} of {g.maxMembers} members · Minimum trust score {g.minTrustScore}</p>
 
-      {error && (
-        <p role="alert" className="text-rose-700">
-          {error} {error === 'Insufficient funds' && <Link to="/fund" className="font-bold underline">Fund wallet</Link>}
-        </p>
-      )}
+      {g.joinCode && g.status === 'OPEN' && <Card>Invite code: <b className="text-2xl">{g.joinCode}</b></Card>}
 
-      {g.status === 'OPEN' && !me && (
-        <Button disabled={busy} onClick={() => act(`/groups/${id}/join`)}>Request to join</Button> // <-- EDITED (Step 3)
-      )}
+      {error && <Alert title={error} />}
+      {error === 'Insufficient funds' && <Link to="/fund" className="block font-bold text-navy underline">Fund wallet</Link>}
+
+      {g.status === 'OPEN' && !me && (mine.data?.status === 'PENDING'
+        ? <Alert type="info" title="Request sent" text="Waiting for approval." />
+        : <>
+            {mine.data?.status === 'REJECTED' && <Alert title="Your request was rejected" />}
+            <Button disabled={busy} onClick={() => act(`/groups/${id}/join`)}>Request to join</Button>
+          </>)}
+
       {g.status === 'OPEN' && isAdmin && (
-        <Button disabled={busy || g.members.length < 2}
-          onClick={() => act(`/groups/${id}/start`, 'Start this group? No one else can join after this.')}>
-          Start group
-        </Button>
+        <>
+          <Button disabled={busy || g.members.length < 2}
+            onClick={() => act(`/groups/${id}/start`, 'Start this group? No one else can join after this.')}>
+            Start group
+          </Button>
+          {g.members.length < 2 && <p className="text-sm text-slate-500">You need at least 2 members to start.</p>}
+        </>
       )}
 
       {cycle && (
@@ -185,26 +213,29 @@ export function GroupPage() {
               Pay my contribution
             </Button>
           )}
-          {cycle.status === 'COLLECTING' && me?.hasPaid && <p className="text-emerald-700">You’ve paid this cycle.</p>}
+          {cycle.status === 'COLLECTING' && me?.hasPaid && <Alert type="success" title="You’ve paid this cycle." />}
           {cycle.status === 'READY_FOR_PAYOUT' && isAdmin && (
             <Button disabled={busy}
               onClick={() => act(`/cycles/${cycle.id}/payout`, `Pay out ${pot} to ${recipient?.name}? This can’t be undone.`)}>
               Pay out
             </Button>
           )}
-          {cycle.status === 'READY_FOR_PAYOUT' && !isAdmin && <p>Everyone has paid. Waiting for the admin to pay out.</p>}
+          {cycle.status === 'READY_FOR_PAYOUT' && !isAdmin && <p>Everyone has paid. Waiting for the creator to pay out.</p>}
         </Card>
       )}
 
-      {g.status === 'COMPLETED' && <Card>All cycles have been paid out.</Card>}
+      {g.status === 'COMPLETED' && <Alert type="success" title="All cycles have been paid out." />}
 
-      {g.status === 'OPEN' && isAdmin && <Requests id={g.id} onDone={() => setVersion((v) => v + 1)} />} {/* <-- MOVED/ADDED (Step 2) */}
+      {g.status === 'OPEN' && isAdmin && <Requests id={g.id} onDone={() => setVersion((v) => v + 1)} />}
 
       <Card className="divide-y">
         {g.members.map((m, i) => (
-          <div key={m.id} className="flex justify-between py-3">
+          <div key={m.id} className="flex justify-between gap-3 py-3">
             <p>{i + 1}. {m.name}{m.id === userId && ' (you)'}</p>
             <p className="text-slate-500">{cycle ? (m.hasPaid ? 'Paid' : 'Waiting') : `Trust ${m.trustScore}`}</p>
+            {g.status === 'OPEN' && isAdmin && i > 0 && (
+              <button onClick={() => moveUp(i)} disabled={busy} className="font-bold text-navy" aria-label={`Move ${m.name} up`}>↑</button>
+            )}
           </div>
         ))}
       </Card>
