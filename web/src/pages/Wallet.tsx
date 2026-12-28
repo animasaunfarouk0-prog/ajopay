@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Header from '../components/Header'
 import Card from '../components/Card'
@@ -14,8 +14,71 @@ export default function Wallet() {
   const [hidden, setHidden] = useState(localStorage.getItem('hideBalance') === '1')
   const toggle = () => { localStorage.setItem('hideBalance', hidden ? '0' : '1'); setHidden(!hidden) }
 
+  // Pull-to-refresh state
+  const [pullY, setPullY] = useState(0)
+  const startY = useRef(0)
+  const pulling = useRef(false)
+  const isRefreshing = wallet.loading || tx.loading || me.loading
+
+  const handleRefresh = () => {
+    wallet.reload()
+    tx.reload()
+    me.reload()
+  }
+
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (window.scrollY === 0 && !isRefreshing) {
+      startY.current = e.touches[0].clientY
+      pulling.current = true
+    }
+  }
+
+  const onTouchMove = (e: React.TouchEvent) => {
+    if (!pulling.current) return
+    const dy = e.touches[0].clientY - startY.current
+    if (dy > 0 && window.scrollY === 0) {
+      // Dampen pull distance up to 80px max
+      setPullY(Math.min(80, dy * 0.45))
+    } else {
+      pulling.current = false
+      setPullY(0)
+    }
+  }
+
+  const onTouchEnd = () => {
+    if (!pulling.current) return
+    pulling.current = false
+    if (pullY >= 55) {
+      handleRefresh()
+    }
+    setPullY(0)
+  }
+
   return (
-    <main className="mx-auto min-h-screen max-w-md bg-slate-50 pb-6 font-sans">
+    <main
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      className="relative mx-auto min-h-screen max-w-md bg-slate-50 pb-6 font-sans"
+    >
+      {/* OPay-style pull-down spinner */}
+      <div
+        className="pointer-events-none fixed left-0 right-0 top-3 z-50 flex justify-center transition-all duration-150"
+        style={{
+          opacity: pullY > 10 || isRefreshing ? 1 : 0,
+          transform: `translateY(${isRefreshing ? 12 : Math.max(0, pullY - 24)}px)`,
+        }}
+      >
+        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-md">
+          <div
+            className={`h-5 w-5 rounded-full border-2 border-navy border-t-transparent ${
+              isRefreshing ? 'animate-spin' : ''
+            }`}
+            style={!isRefreshing ? { transform: `rotate(${pullY * 4}deg)` } : undefined}
+          />
+        </div>
+      </div>
+
       <header className="bg-navy p-5 pb-16 text-white">
         <Header />
         <p className="mt-4 text-blue-200">Welcome back,</p>
@@ -32,8 +95,8 @@ export default function Wallet() {
           </p>
           <div className="flex gap-4 font-semibold text-navy">
             <button onClick={toggle}>{hidden ? 'Show' : 'Hide'} balance</button>
-            <button onClick={() => { wallet.reload(); tx.reload() }} disabled={wallet.loading}>
-              {wallet.loading ? 'Refreshing…' : '↻ Refresh'}
+            <button onClick={handleRefresh} disabled={isRefreshing}>
+              {isRefreshing ? 'Refreshing…' : '↻ Refresh'}
             </button>
           </div>
           <div className="mt-4 flex gap-3 text-center font-semibold">
