@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { clearSession, getSession } from '../lib/api'
 import Logo from './Logo'
 
 const IDLE_MS = 2 * 60 * 1000 // Lock after 2 minutes of inactivity
 
 export default function PinLock() {
+  const { pathname } = useLocation()
   const session = getSession()
   const userId = session?.user.id
   const storageKey = userId ? `ajopay_pin_${userId}` : ''
@@ -12,7 +14,7 @@ export default function PinLock() {
   const [savedPin, setSavedPin] = useState<string | null>(() =>
     storageKey ? localStorage.getItem(storageKey) : null
   )
-  const [locked, setLocked] = useState<boolean>(() => Boolean(savedPin))
+  const [locked, setLocked] = useState<boolean>(() => Boolean(userId && !savedPin) || Boolean(savedPin))
   const [step, setStep] = useState<'create' | 'confirm' | 'unlock'>(() =>
     savedPin ? 'unlock' : 'create'
   )
@@ -22,7 +24,7 @@ export default function PinLock() {
   const [error, setError] = useState('')
   const hiddenAt = useRef<number | null>(null)
 
-  // Sync when user logs in or out
+  // Re-check session & PIN whenever route changes (e.g., right after login/register)
   useEffect(() => {
     if (!userId) {
       setLocked(false)
@@ -34,7 +36,7 @@ export default function PinLock() {
       setStep('create')
       setLocked(true)
     }
-  }, [userId])
+  }, [userId, pathname])
 
   // Listen for "Change PIN" trigger from Account page
   useEffect(() => {
