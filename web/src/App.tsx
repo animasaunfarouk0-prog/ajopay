@@ -10,6 +10,7 @@ import { GroupList, CreateGroup, GroupPage } from './pages/Groups'
 import Account from './pages/Account'
 import Admin from './pages/Admin'
 import NotFound from './pages/NotFound'
+import PinLock from './components/PinLock'
 import { getSession } from './lib/api'
 
 
@@ -20,6 +21,7 @@ function Private({ children }: { children: ReactNode }) {
 export default function App() {
   return (
     <BrowserRouter>
+      <PinLock/>
       <Routes>
         <Route path="/login" element={<Auth key="login" mode="login" />} />
         <Route path="/register" element={<Auth key="register" mode="register" />} />

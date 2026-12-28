@@ -54,6 +54,13 @@ export default function Account() {
           </form>
         )}
 
+        <Button
+          variant="secondary"
+          onClick={() => window.dispatchEvent(new Event('ajopay:change-pin'))}
+        >
+          Change 4-digit PIN
+        </Button>
+
         <Button variant="secondary" onClick={() => { clearSession(); navigate('/login') }}>
           Log out
         </Button>
