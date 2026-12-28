@@ -20,7 +20,7 @@ export async function listMyTransactions(userId: string, page: number, limit: nu
       take: page * limit,
     }),
     prisma.payment.findMany({
-      where: { userId, status: 'FAILED' },
+      where: { userId, status: { in: ['FAILED', 'PENDING'] } },
       orderBy: { createdAt: 'desc' },
       take: page * limit,
     }),
@@ -34,11 +34,12 @@ export async function listMyTransactions(userId: string, page: number, limit: nu
     status: 'FAILED' as const,
     journal: {
       type: 'FUNDING',
-      description: 'Wallet funding via Paystack (Failed)',
+      description: p.status === 'PENDING' ? 'Wallet funding via Paystack (Unpaid)' : 'Wallet funding via Paystack (Failed)',
       createdAt: p.createdAt,
       reference: `fund:${p.reference}`,
     },
   }));
+
 
   const merged = [
     ...lines.map((l) => ({ ...l, status: 'SUCCESS' as const })),
