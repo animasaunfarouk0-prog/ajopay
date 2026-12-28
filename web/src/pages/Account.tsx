@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
 import Card from '../components/Card'
@@ -5,12 +6,46 @@ import Button from '../components/Button'
 import Input from '../components/Input'
 import Alert from '../components/Alert'
 import { notify } from '../components/Popups'
-import { api, clearSession } from '../lib/api'
+import { api, clearSession, getSession } from '../lib/api'
+import {
+  disableBiometric,
+  hasBiometricEnabled,
+  isBiometricSupported,
+  registerBiometric,
+} from '../lib/biometrics'
 import { useApi } from '../lib/wallet'
 
 export default function Account() {
   const navigate = useNavigate()
+  const session = getSession()
   const { data, error, reload } = useApi<{ name: string; email: string; kycTier: number; trustScore: number }>('/auth/me')
+  const [bioSupported, setBioSupported] = useState(false)
+  const [bioActive, setBioActive] = useState(() =>
+    session ? hasBiometricEnabled(session.user.id) : false
+  )
+
+  useEffect(() => {
+    isBiometricSupported().then(setBioSupported)
+  }, [])
+
+  const toggleBiometric = async () => {
+    if (!session) return
+    if (bioActive) {
+      disableBiometric(session.user.id)
+      setBioActive(false)
+      notify('Fingerprint unlock disabled', 'info')
+      return
+    }
+    try {
+      const ok = await registerBiometric(session.user)
+      if (ok) {
+        setBioActive(true)
+        notify('Fingerprint unlock enabled!', 'success')
+      }
+    } catch (err) {
+      notify((err as Error).message || 'Could not enable fingerprint')
+    }
+  }
 
   return (
     <main className="mx-auto min-h-screen max-w-md bg-slate-50 pb-6 font-sans">
@@ -60,6 +95,12 @@ export default function Account() {
         >
           Change 4-digit PIN
         </Button>
+
+        {bioSupported && (
+          <Button variant="secondary" onClick={toggleBiometric}>
+            {bioActive ? 'Disable Fingerprint Unlock' : 'Enable Fingerprint Unlock'}
+          </Button>
+        )}
 
         <Button variant="secondary" onClick={() => { clearSession(); navigate('/login') }}>
           Log out

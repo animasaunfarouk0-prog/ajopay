@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { api, clearSession, getSession } from '../lib/api'
+import { hasBiometricEnabled, verifyBiometric } from '../lib/biometrics'
 import Logo from './Logo'
 
 const IDLE_MS = 2 * 60 * 1000 // Lock after 2 minutes of inactivity
@@ -26,6 +27,25 @@ export default function PinLock() {
   const [error, setError] = useState('')
   const hiddenAt = useRef<number | null>(null)
 
+  const canUseBiometric = Boolean(userId && hasBiometricEnabled(userId))
+
+  const triggerFingerprint = async () => {
+    if (!userId || !hasBiometricEnabled(userId) || busy) return
+    try {
+      setBusy(true)
+      const ok = await verifyBiometric(userId)
+      if (ok) {
+        setDigits('')
+        setError('')
+        setLocked(false)
+      }
+    } catch {
+      // User dismissed or canceled fingerprint prompt; allow 4-digit PIN fallback
+    } finally {
+      setBusy(false)
+    }
+  }
+
   // Re-check session & PIN whenever route changes (e.g., right after login/register)
   useEffect(() => {
     if (!userId) {
@@ -39,6 +59,14 @@ export default function PinLock() {
       setLocked(true)
     }
   }, [userId, pathname])
+
+  // Auto-trigger fingerprint when lock screen opens in unlock mode
+  useEffect(() => {
+    if (session && locked && step === 'unlock' && canUseBiometric) {
+      triggerFingerprint()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locked, step])
 
   // Listen for "Change PIN" trigger from Account page
   useEffect(() => {
@@ -194,7 +222,7 @@ export default function PinLock() {
       ? 'Choose a new 4-digit transaction & unlock PIN'
       : 'Set a 4-digit PIN to protect your wallet',
     confirm: 'Re-enter your PIN to finish setup',
-    unlock: busy ? 'Verifying PIN…' : 'Enter your 4-digit PIN to unlock Ajopay',
+    unlock: busy ? 'Verifying…' : 'Enter your 4-digit PIN or use fingerprint to unlock',
   }
 
   return (
@@ -215,6 +243,17 @@ export default function PinLock() {
             />
           ))}
         </div>
+
+        {step === 'unlock' && canUseBiometric && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={triggerFingerprint}
+            className="mx-auto mt-6 flex items-center gap-2 rounded-full bg-white/15 px-5 py-2.5 text-sm font-semibold text-white active:bg-white/25 disabled:opacity-50"
+          >
+            <span>👆</span> Use Fingerprint
+          </button>
+        )}
 
         {error && <p className="mt-4 text-center text-sm font-semibold text-red-300">{error}</p>}
       </div>
