@@ -12,7 +12,14 @@ function isIdleExpired(): boolean {
   return last > 0 && Date.now() - last >= IDLE_MS;
 }
 
+// A new key per account, so no lock state carries over between users
 export default function PinLock() {
+  useLocation(); // re-check the session on every page change
+  const userId = getSession()?.user.id;
+  return <Lock key={userId ?? "guest"} />;
+}
+
+function Lock() {
   const { pathname } = useLocation();
   const session = getSession();
   const userId = session?.user.id;
@@ -241,8 +248,17 @@ export default function PinLock() {
         setDigits("");
         setLocked(false);
       } catch (err) {
-        setError((err as Error).message);
+        const msg = (err as Error).message;
         setDigits("");
+        if (msg.includes("create a 4-digit transaction PIN")) {
+          // This account has no PIN yet, so let the user create one
+          localStorage.removeItem(storageKey);
+          setHasPin(false);
+          setError("");
+          setStep("create");
+        } else {
+          setError(msg);
+        }
       } finally {
         setBusy(false);
       }
@@ -334,7 +350,7 @@ export default function PinLock() {
               {num}
             </button>
           ))}
-                    {changing ? (
+          {changing ? (
             <button
               type="button"
               disabled={busy}
