@@ -11,7 +11,7 @@ export default function Fund() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const { data: me } = useApi<{ kycTier: number }>('/auth/me')
-  const limit = ({ 1: 50000, 2: 500000, 3: 500000 } as Record<number, number>)[me?.kycTier ?? 0] ?? 500000
+  const limit = ({ 1: 50000, 2: 500000, 3: 5000000 } as Record<number, number>)[me?.kycTier ?? 0] ?? 50000
   const over = Number(amount) > limit
 
   async function pay(e: FormEvent) {
