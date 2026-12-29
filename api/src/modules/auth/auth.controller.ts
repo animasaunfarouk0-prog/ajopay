@@ -1,3 +1,4 @@
+import { prisma } from '../../lib/prisma.js'
 import { asyncHandler } from "../../lib/asyncHandler.js";
 import * as authService from './auth.service.js'
 
@@ -18,10 +19,12 @@ export const refreshController = asyncHandler(async (req, res) => {
 });
 
 export const meController = asyncHandler(async (req, res) => {
-    const data = await authService.getProfile(req.user!.id);
-    res.json({ success: true, data });
+  const { pinHash, ...user } = await prisma.user.findUniqueOrThrow({
+    where: { id: req.user!.id },
+    select: { id: true, name: true, email: true, role: true, kycTier: true, trustScore: true, pinHash: true },
+  });
+  res.json({ success: true, data: { ...user, hasPin: Boolean(pinHash) } });
 });
-
 
 export const forgotController = asyncHandler(async (req, res) => {
   await authService.forgotPassword(req.body.email);

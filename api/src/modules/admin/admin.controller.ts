@@ -1,4 +1,3 @@
-import z from 'zod';
 import { prisma } from '../../lib/prisma.js';
 import { asyncHandler } from '../../lib/asyncHandler.js';
 import * as admin from './admin.service.js';
@@ -24,10 +23,28 @@ export const reconcileController = asyncHandler(async (req, res) => {
   res.json({ success: true, data });
 });
 
-export const tierController = asyncHandler(async (req, res) => {
-  const { email, tier } = z.object({ email: z.string().email().toLowerCase(), tier: z.number().int().min(1).max(3) }).parse(req.body);
-  const user = await prisma.user.update({ where: { email }, data: { kycTier: tier }, select: { email: true, kycTier: true } });
-  res.json({ success: true, data: user });
-});
+export const walletsController = asyncHandler(async (_req, res) => {
+  const [wallets, sums] = await Promise.all([
+    prisma.wallet.findMany({
+      include: {
+        user: { select: { name: true, email: true } },
+        group: { select: { name: true } },
+      },
+    }),
+    prisma.ledgerLine.groupBy({ by: ['walletId'], _sum: { amount: true } }),
+  ]);
+  const ledger = new Map(sums.map((s) => [s.walletId, s._sum.amount ?? 0]));
 
+  res.json({
+    success: true,
+    data: wallets.map((w) => ({
+      id: w.id,
+      type: w.type,
+      name: w.user?.name ?? w.group?.name ?? w.systemKey ?? w.type,
+      email: w.user?.email ?? null,
+      stored: w.balance,
+      ledger: ledger.get(w.id) ?? 0,
+    })),
+  });
+});
 

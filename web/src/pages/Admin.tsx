@@ -12,6 +12,7 @@ const rules: Record<string, string> = {
   TIER_LIMIT: 'Over the KYC tier limit',
   LARGE_AMOUNT: 'Large amount',
 }
+
 function describe({ rule, details }: Flag) {
   if (rule === 'VELOCITY') {
     return `${details.recentOutgoing} outgoing transactions in ${details.windowSeconds} seconds.`
@@ -22,18 +23,70 @@ function describe({ rule, details }: Flag) {
   if (rule === 'LARGE_AMOUNT') return `${amount}, at least 80% of the ${limit} limit.`
   return JSON.stringify(details)
 }
-type Wallet = { id: string; type: string; user: { name: string } | null; group: { name: string } | null }
 
-function Check({ wallet }: { wallet: Wallet }) {
-  const { data } = useApi<{ stored: number; ledger: number; matches: boolean }>(`/admin/wallets/${wallet.id}/reconcile`)
-  const money = (k: number) => (k < 0 ? '−' : '') + naira(k)
+type Wallet = {
+  id: string
+  type: 'USER' | 'GROUP' | 'SYSTEM'
+  name: string
+  email: string | null
+  stored: number
+  ledger: number
+}
+
+const sections = [
+  { type: 'USER', title: 'User wallets' },
+  { type: 'GROUP', title: 'Group wallets' },
+  { type: 'SYSTEM', title: 'System wallets' },
+] as const
+
+const money = (k: number) => (k < 0 ? '−' : '') + naira(Math.abs(k))
+const matches = (w: Wallet) => w.stored === w.ledger
+
+function Wallets({ wallets }: { wallets: Wallet[] }) {
+  const total = wallets.reduce((sum, w) => sum + w.stored, 0)
+  const bad = wallets.filter((w) => !matches(w)).length
+  const balanced = total === 0 && bad === 0
+
   return (
-    <Card>
-      <p className="font-bold">{wallet.user?.name ?? wallet.group?.name ?? wallet.type}</p>
-      {data && <p className={data.matches ? 'text-emerald-700' : 'text-rose-700'}>
-        Stored {money(data.stored)} · Ledger {money(data.ledger)} · {data.matches ? 'Match' : 'Mismatch'}
-      </p>}
-    </Card>
+    <>
+      <Card>
+        <p className={`font-bold ${balanced ? 'text-emerald-700' : 'text-rose-700'}`}>
+          {balanced ? '✓ Books balanced' : '⚠ Books need checking'}
+        </p>
+        <p className="text-sm text-slate-500">
+          All wallets add up to {money(total)} · {bad} mismatch{bad === 1 ? '' : 'es'}
+        </p>
+      </Card>
+
+      {sections.map(({ type, title }) => {
+        // mismatches first
+        const list = wallets
+          .filter((w) => w.type === type)
+          .sort((a, b) => Number(matches(a)) - Number(matches(b)))
+
+        return (
+          <section key={type} className="space-y-2">
+            <div className="flex justify-between pt-3 font-bold text-navy">
+              <h2>{title} ({list.length})</h2>
+              <span>{money(list.reduce((sum, w) => sum + w.stored, 0))}</span>
+            </div>
+            {list.length === 0 && <p className="text-slate-500">None yet</p>}
+            {list.map((w) => (
+              <Card key={w.id}>
+                <div className="flex justify-between gap-3">
+                  <p className="font-bold">{w.name}</p>
+                  <p className="font-bold">{money(w.stored)}</p>
+                </div>
+                {w.email && <p className="text-sm text-slate-500">{w.email}</p>}
+                <p className={`text-sm ${matches(w) ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  {matches(w) ? '✓ Matches ledger' : `Mismatch: ledger says ${money(w.ledger)}`}
+                </p>
+              </Card>
+            ))}
+          </section>
+        )
+      })}
+    </>
   )
 }
 
@@ -43,7 +96,7 @@ export default function Admin() {
   const [version, setVersion] = useState(0)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const flags = useApi<Flag[]>(`/admin/flags?status=${status}&v=${version}`) 
+  const flags = useApi<Flag[]>(`/admin/flags?status=${status}&v=${version}`)
   const wallets = useApi<Wallet[]>('/admin/wallets')
 
   async function review(id: string, nextStatus: string) {
@@ -61,14 +114,14 @@ export default function Admin() {
   const errMsg = error || flags.error || wallets.error
 
   return (
-    <main className="mx-auto min-h-screen max-w-md bg-slate-50 font-sans">
+    <main className="mx-auto min-h-screen max-w-md bg-slate-50 pb-6 font-sans">
       <header className="bg-navy p-5 text-white">
         <Header />
         <h1 className="mt-4 text-3xl font-bold">Admin</h1>
       </header>
       <div className="space-y-3 p-4">
         <div className="flex gap-2">
-          {['Flags', 'Wallets'].map((t) => ( // <-- EDITED: removed 'Admins'
+          {['Flags', 'Wallets'].map((t) => (
             <Button key={t} variant={tab === t ? 'primary' : 'secondary'} onClick={() => setTab(t)}>{t}</Button>
           ))}
         </div>
@@ -84,7 +137,7 @@ export default function Admin() {
             </select>
 
             <h2 className="font-bold">{status[0] + status.slice(1).toLowerCase()} flags</h2>
-            {flags.data?.length === 0 && <p>No {status.toLowerCase()} flags</p>} 
+            {flags.data?.length === 0 && <p>No {status.toLowerCase()} flags</p>}
             {flags.data?.map((f) => (
               <Card key={f.id} className="space-y-2">
                 <p className="font-bold">{rules[f.rule] ?? f.rule}</p>
@@ -102,12 +155,7 @@ export default function Admin() {
           </>
         )}
 
-        {tab === 'Wallets' && (
-          <>
-            <h2 className="font-bold">Wallet checks</h2>
-            {wallets.data?.map((w) => <Check key={w.id} wallet={w} />)}
-          </>
-        )}
+        {tab === 'Wallets' && (wallets.data ? <Wallets wallets={wallets.data} /> : <p>Loading…</p>)}
       </div>
     </main>
   )
