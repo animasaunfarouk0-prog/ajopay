@@ -309,7 +309,7 @@ export default function PinLock() {
             onClick={triggerFingerprint}
             className="mx-auto mt-6 flex items-center gap-2 rounded-full bg-white/15 px-5 py-2.5 text-sm font-semibold text-white active:bg-white/25 disabled:opacity-50"
           >
-            <span>👆</span> Use Fingerprint
+            <span></span> Use Fingerprint
           </button>
         )}
 
