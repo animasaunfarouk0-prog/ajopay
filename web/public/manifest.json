@@ -3,6 +3,7 @@
   "short_name": "ajopay",
   "start_url": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0B2A63",
   "theme_color": "#0B2A63",
   "icons": [
