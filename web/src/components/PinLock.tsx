@@ -38,15 +38,16 @@ function Lock({ userId }: { userId: string }) {
     setLocked(true)
   }, [])
 
-  const open = () => {
-    markActive()
-    setDigits('')
-    setOldPin('')
-    setFirstPin('')
-    setError('')
-    setChanging(false)
-    setLocked(false)
-  }
+const open = () => {
+  markActive()
+  setStep('unlock')
+  setDigits('')
+  setOldPin('')
+  setFirstPin('')
+  setError('')
+  setChanging(false)
+  setLocked(false)
+}
 
   // The server decides whether this account has an app PIN
   useEffect(() => {
