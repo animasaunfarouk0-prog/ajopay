@@ -1,35 +1,28 @@
 import { useState } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import Logo from './Logo'
+import BottomNav from './BottomNav'
 import { clearSession, getSession } from '../lib/api'
 
-const links = [
-  ['/wallet', 'Wallet'],
-  ['/fund', 'Fund wallet'],
-  ['/transactions', 'Transactions'],
-  ['/groups', 'Groups'],
-  ['/account', 'Account'],
-  ['/login', 'Log out'],
-]
+const tabs = ['/wallet', '/groups', '/transactions', '/account']
 
 export default function Header() {
   const [open, setOpen] = useState(false)
-  const navigate = useNavigate() // <-- ADDED
-  const { pathname } = useLocation() // <-- ADDED
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   const isAdmin = getSession()?.user.role === 'ADMIN'
-  const visibleLinks = isAdmin ? [...links.slice(0, -1), ['/admin', 'Admin'], links[links.length - 1]] : links
+  const links = [
+    ['/fund', 'Fund wallet'],
+    ...(isAdmin ? [['/admin', 'Admin']] : []),
+    ['/login', 'Log out'],
+  ]
 
   return (
     <div>
       <div className="flex items-center justify-between">
-        {/* <-- ADDED: Back button on subpages */}
         <div className="flex items-center gap-3">
-          {pathname !== '/wallet' && (
-            <button
-              onClick={() => navigate(-1)}
-              aria-label="Back"
-              className="text-2xl font-bold text-white"
-            >
+          {!tabs.includes(pathname) && (
+            <button onClick={() => navigate(-1)} aria-label="Back" className="text-2xl font-bold text-white">
               ←
             </button>
           )}
@@ -41,7 +34,7 @@ export default function Header() {
       </div>
       {open && (
         <nav className="mt-4 rounded-xl bg-white p-2">
-          {visibleLinks.map(([to, label]) => (
+          {links.map(([to, label]) => (
             <NavLink
               key={to}
               to={to}
@@ -56,6 +49,7 @@ export default function Header() {
           ))}
         </nav>
       )}
+      <BottomNav />
     </div>
   )
 }

@@ -18,3 +18,8 @@ body {
 *::-webkit-scrollbar {
   display: none; /* Chrome, Safari, Edge, VS Code preview */
 }
+
+/* Keep content clear of the bottom navigation */
+body:has(nav[data-bottom]) {
+  padding-bottom: 5rem;
+}
