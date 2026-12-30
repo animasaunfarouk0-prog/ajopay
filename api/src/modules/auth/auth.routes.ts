@@ -21,6 +21,13 @@ import {
   resetController,
 } from "./auth.controller.js";
 
+
+import {
+  setLockPinController, verifyLockPinController, resetLockPinController,
+  setLockPinSchema, verifyLockPinSchema, resetLockPinSchema,
+} from "./pin.controller.js";
+
+
 const router = Router();
 const resetLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5 });
 
@@ -53,5 +60,10 @@ router.post("/pin/verify", authenticate, async (req, res, next) => {
     next(err);
   }
 });
+
+
+router.post("/lock-pin", authenticate, validate(setLockPinSchema), setLockPinController);
+router.post("/lock-pin/verify", authenticate, validate(verifyLockPinSchema), verifyLockPinController);
+router.post("/lock-pin/reset", resetLimiter, authenticate, validate(resetLockPinSchema), resetLockPinController);
 
 export default router;

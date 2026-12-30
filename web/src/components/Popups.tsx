@@ -15,7 +15,7 @@ export default function Popups() {
   const close = (yes: boolean) => { p.answer?.(yes); setP(null) }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-navy/50 p-6">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-navy/50 p-6 min-w-0 [overflow-wrap:anywhere]">
       <div role="dialog" aria-modal="true" className="w-full max-w-sm space-y-3 rounded-2xl bg-white p-5">
         {p.answer ? <p className="font-bold">{p.text}</p> : <Alert title={p.text} type={p.type} />}
         <Button onClick={() => close(true)}>{p.answer ? 'Yes, continue' : 'OK'}</Button>

@@ -6,6 +6,7 @@ import Button from '../components/Button'
 import Input from '../components/Input'
 import Alert from '../components/Alert'
 import { notify } from '../components/Popups'
+import TransferPin from '../components/TransferPin'
 import { api, clearSession, getSession } from '../lib/api'
 import {
   disableBiometric,
@@ -17,7 +18,13 @@ import { useApi } from '../lib/wallet'
 export default function Account() {
   const navigate = useNavigate()
   const session = getSession()
-  const { data, error, reload } = useApi<{ name: string; email: string; kycTier: number; trustScore: number }>('/auth/me')
+  const { data, error, reload } = useApi<{
+    name: string
+    email: string
+    kycTier: number
+    trustScore: number
+    hasPin: boolean
+  }>('/auth/me')
   const [bioActive, setBioActive] = useState(() =>
     session ? hasBiometricEnabled(session.user.id) : false
   )
@@ -36,8 +43,8 @@ export default function Account() {
         setBioActive(true)
         notify('Fingerprint unlock enabled!', 'success')
       }
-    } catch (err) {
-      notify((err as Error).message || 'Fingerprint is not supported on this browser')
+    } catch {
+      notify("Fingerprint wasn't set up. Please try again.")
     }
   }
 
@@ -87,8 +94,10 @@ export default function Account() {
           variant="secondary"
           onClick={() => window.dispatchEvent(new Event('ajopay:change-pin'))}
         >
-          Change 4-digit PIN
+          Change app PIN
         </Button>
+
+        {data && <TransferPin hasPin={data.hasPin} onDone={reload} />}
 
         <Button variant="secondary" onClick={toggleBiometric}>
           {bioActive ? 'Disable Fingerprint Unlock' : 'Enable Fingerprint Unlock'}

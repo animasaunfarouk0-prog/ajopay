@@ -19,11 +19,11 @@ export const refreshController = asyncHandler(async (req, res) => {
 });
 
 export const meController = asyncHandler(async (req, res) => {
-  const { pinHash, ...user } = await prisma.user.findUniqueOrThrow({
+  const { pinHash, lockPinHash, ...user } = await prisma.user.findUniqueOrThrow({
     where: { id: req.user!.id },
-    select: { id: true, name: true, email: true, role: true, kycTier: true, trustScore: true, pinHash: true },
+    select: { id: true, name: true, email: true, role: true, kycTier: true, trustScore: true, pinHash: true, lockPinHash: true },
   });
-  res.json({ success: true, data: { ...user, hasPin: Boolean(pinHash) } });
+  res.json({ success: true, data: { ...user, hasPin: Boolean(pinHash), hasLockPin: Boolean(lockPinHash) } });
 });
 
 export const forgotController = asyncHandler(async (req, res) => {
