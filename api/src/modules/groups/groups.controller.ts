@@ -4,46 +4,51 @@ import { prisma } from '../../lib/prisma.js';
 import z from 'zod';
 import * as groupService from './groups.service.js';
 
-
 export const createGroupController = asyncHandler(async (req, res) => {
-    const data = await groupService.createGroup(req.user!.id, req.body);
-    res.status(201).json({ success: true, data });
+  const data = await groupService.createGroup(req.user!.id, req.body);
+  res.status(201).json({ success: true, data });
 });
 
 export const listGroupsController = asyncHandler(async (_req, res) => {
-    const data = await groupService.listOpenGroups();
-    res.json({ success: true, data });
+  const data = await groupService.listOpenGroups();
+  res.json({ success: true, data });
 });
 
 export const getGroupController = asyncHandler(async (req, res) => {
   const id = String(req.params.id);
   const data = await groupService.getGroupDetails(id);
   const group = await prisma.group.findUniqueOrThrow({ where: { id } });
-  const member = await prisma.groupMember.findUnique({
-  where: { groupId_userId: { groupId: id, userId: req.user!.id } },
-  });
-  if (!member) {
-    res.json({ success: true, data: { ...data, joinCode: null, members: [] , currentCycle: null } });
+
+  const memberCount = data.members.length;
+
+  if (!data.members.some((m) => m.id === req.user!.id)) {
+    res.json({
+      success: true,
+      data: { ...data, memberCount, joinCode: null, members: [], currentCycle: null },
+    });
     return;
   }
-  res.json({ success: true, data: { ...data, joinCode: group.adminId === req.user!.id ? group.joinCode : null } });
+
+  res.json({
+    success: true,
+    data: { ...data, memberCount, joinCode: data.adminId === req.user!.id ? group.joinCode : null },
+  });
 });
 
 export const joinGroupController = asyncHandler(async (req, res) => {
-    const data = await groupService.joinGroup(req.user!.id, req.params.id);
-    res.status(201).json({ success: true, data });
+  const data = await groupService.joinGroup(req.user!.id, req.params.id);
+  res.status(201).json({ success: true, data });
 });
 
 export const startGroupController = asyncHandler(async (req, res) => {
-    const data = await groupService.startGroup(req.params.id);
-    res.json({ success: true, data });
+  const data = await groupService.startGroup(req.params.id);
+  res.json({ success: true, data });
 });
 
 export const myGroupsController = asyncHandler(async (req, res) => {
   const data = await groupService.listMyGroups(req.user!.id);
   res.json({ success: true, data });
 });
-
 
 export const listRequestsController = asyncHandler(async (req, res) => {
   res.json({ success: true, data: await groupService.listRequests(String(req.params.id)) });
@@ -61,7 +66,6 @@ export const myRequestController = asyncHandler(async (req, res) => {
   });
   res.json({ success: true, data });
 });
-
 
 export const joinByCodeController = asyncHandler(async (req, res) => {
   const group = await prisma.group.findUnique({ where: { joinCode: String(req.body.code) } });

@@ -12,13 +12,18 @@ import { api, getSession } from '../lib/api'
 import { naira, useApi } from '../lib/wallet'
 
 type Group = { id: string; name: string; contributionAmount: number; frequencyDays: number; maxMembers: number; _count: { members: number } }
+type MyGroup = Group & {
+  status: string
+  cycle: { paid: number; recipientName: string; dueDate: string; youPaid: boolean } | null
+}
 type Details = Omit<Group, '_count'> & {
   currentCycle: { id: string; number: number; status: string; dueDate: string; recipientId: string } | null
   status: string; adminId: string; minTrustScore: number; joinCode: string | null
+  memberCount?: number
   members: { id: string; name: string; trustScore: number; hasPaid: boolean }[]
 }
 
-
+const shortDate = (date: string) => new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -54,8 +59,37 @@ function JoinByCode() {
   )
 }
 
+function GroupCard({ group: g }: { group: MyGroup }) {
+  return (
+    <Card className="space-y-2">
+      <div className="flex justify-between gap-3">
+        <h3 className="font-bold">{g.name}</h3>
+        {g.cycle && (
+          <span className={`text-sm font-semibold ${g.cycle.youPaid ? 'text-green-700' : 'text-amber-700'}`}>
+            {g.cycle.youPaid ? 'You paid' : 'You haven’t paid'}
+          </span>
+        )}
+      </div>
+      <p>{naira(g.contributionAmount)} every {g.frequencyDays} days</p>
+      {g.cycle ? (
+        <>
+          <div className="h-2 rounded-full bg-slate-200">
+            <div className="h-2 rounded-full bg-navy" style={{ width: `${(g.cycle.paid / g._count.members) * 100}%` }} />
+          </div>
+          <p className="text-sm">{g.cycle.paid} of {g._count.members} paid</p>
+          <p className="text-sm text-slate-500">{g.cycle.recipientName} collects, due {shortDate(g.cycle.dueDate)}</p>
+        </>
+      ) : (
+        <p className="text-slate-500">
+          {g.status === 'COMPLETED' ? 'Completed' : `${g._count.members} of ${g.maxMembers} members, not started`}
+        </p>
+      )}
+    </Card>
+  )
+}
+
 export function GroupList() {
-  const { data, error } = useApi<Group[]>('/groups/mine')
+  const { data, error } = useApi<MyGroup[]>('/groups/mine')
 
   return (
     <Screen title="Groups">
@@ -66,11 +100,7 @@ export function GroupList() {
       {data?.length === 0 && <p className="text-slate-500">No groups yet</p>}
       {data?.map((g) => (
         <Link key={g.id} to={`/groups/${g.id}`} className="block">
-          <Card>
-            <h3 className="font-bold">{g.name}</h3>
-            <p>{naira(g.contributionAmount)} every {g.frequencyDays} days</p>
-            <p className="text-slate-500">{g._count.members} of {g.maxMembers} members</p>
-          </Card>
+          <GroupCard group={g} />
         </Link>
       ))}
     </Screen>
@@ -195,7 +225,7 @@ export function GroupPage() {
       )}
 
       <p className="font-semibold">{g.status} · {naira(g.contributionAmount)} every {g.frequencyDays} days</p>
-      <p>{g.members.length} of {g.maxMembers} members · Minimum trust score {g.minTrustScore}</p>
+      <p>{g.memberCount ?? g.members.length} of {g.maxMembers} members · Minimum trust score {g.minTrustScore}</p>
 
       {g.joinCode && g.status === 'OPEN' && <Card>Invite code: <b className="text-2xl">{g.joinCode}</b></Card>}
 
@@ -223,7 +253,7 @@ export function GroupPage() {
         <Card className="space-y-3">
           <p className="text-slate-500">Cycle {cycle.number} of {g.members.length}</p>
           <p className="font-bold">{recipient?.name} receives {pot}</p>
-          <p>Due {new Date(cycle.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</p>
+          <p>Due {shortDate(cycle.dueDate)}</p>
 
           {cycle.status === 'COLLECTING' && me && !me.hasPaid && (
             <Button
@@ -256,7 +286,7 @@ export function GroupPage() {
           )}
           {cycle.status === 'READY_FOR_PAYOUT' && !isAdmin && <p>Everyone has paid. Waiting for the creator to pay out.</p>}
         </Card>
-)}
+      )}
 
       {g.status === 'COMPLETED' && <Alert type="success" title="All cycles have been paid out." />}
 
