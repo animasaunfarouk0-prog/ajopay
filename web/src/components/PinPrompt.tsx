@@ -29,7 +29,7 @@ export default function PinPrompt({
   };
 
   return (
-    <div className="fixed inset-0 z-50 mx-auto flex max-w-md flex-col justify-between bg-navy p-6 text-white">
+    <div className="fixed inset-0 z-50 !mt-0 mx-auto flex max-w-md touch-none flex-col justify-between bg-navy p-6 text-white">
       <div className="pt-6 text-center">
         <p className="text-xs font-semibold uppercase tracking-wider text-blue-200">
           Authorize Transaction
