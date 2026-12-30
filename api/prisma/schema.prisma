@@ -78,6 +78,7 @@ model User {
   lockPinHash         String?
   lockPinAttempts     Int       @default(0)
   lockPinLockedUntil  DateTime?
+  pinHoldUntil        DateTime?
 }
 
 // A wallet holds money. It belongs to a user, a group, or the system itself.

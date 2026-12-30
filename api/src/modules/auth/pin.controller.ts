@@ -17,3 +17,8 @@ export const verifyLockPinController = asyncHandler(async (req, res) => {
 export const resetLockPinController = asyncHandler(async (req, res) => {
   res.json({ success: true, data: await pins.resetLockPin(req.user!.id, req.body.password) });
 });
+
+
+export const resetTransferPinController = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await pins.resetTransferPin(req.user!.id, req.body.password) });
+});

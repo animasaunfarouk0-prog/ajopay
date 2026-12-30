@@ -105,3 +105,16 @@ export async function resetLockPin(userId: string, password: string) {
   });
   return { hasPin: false };
 }
+
+
+export async function resetTransferPin(userId: string, password: string) {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  if (!(await bcryptjs.compare(password, user.passwordHash))) {
+    throw new AppError(400, 'Incorrect password');
+  }
+  await prisma.user.update({
+    where: { id: userId },
+    data: { pinHash: null, pinAttempts: 0, pinLockedUntil: null, pinHoldUntil: new Date(Date.now() + 24 * 60 * 60_000) },
+  });
+  return { hasPin: false };
+}

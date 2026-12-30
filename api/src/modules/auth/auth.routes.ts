@@ -24,7 +24,7 @@ import {
 
 import {
   setLockPinController, verifyLockPinController, resetLockPinController,
-  setLockPinSchema, verifyLockPinSchema, resetLockPinSchema,
+  setLockPinSchema, verifyLockPinSchema, resetLockPinSchema, resetTransferPinController
 } from "./pin.controller.js";
 
 
@@ -38,6 +38,7 @@ router.get("/me", authenticate, meController);
 router.post("/forgot-password", resetLimiter, validate(forgotSchema), forgotController);
 router.post("/reset-password", resetLimiter, validate(resetSchema), resetController);
 router.post("/kyc", authenticate, kycController);
+router.post("/pin/reset", resetLimiter, authenticate, validate(resetLockPinSchema), resetTransferPinController);
 
 router.post("/pin", authenticate, async (req, res, next) => {
   try {

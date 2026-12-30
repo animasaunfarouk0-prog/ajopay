@@ -35,3 +35,4 @@ export const resetController = asyncHandler(async (req, res) => {
   await authService.resetPassword(req.body.token, req.body.password);
   res.json({ success: true, data: { message: 'Password updated. You can now log in.' } });
 });
+
