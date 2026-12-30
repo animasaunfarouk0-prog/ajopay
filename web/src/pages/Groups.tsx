@@ -213,6 +213,7 @@ export function GroupPage() {
     <Screen title={g.name}>
       {pinRequest && (
         <PinPrompt
+          fingerprint
           title={pinRequest.title}
           subtitle={pinRequest.subtitle}
           onCancel={() => setPinRequest(null)}

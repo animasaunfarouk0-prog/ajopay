@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
+import { enableTransferBio } from '../lib/transferBio'
 import Button from './Button'
 import PinPrompt from './PinPrompt'
 import { notify } from './Popups'
 import Input from './Input'
 
-type Step = 'old' | 'new' | 'confirm'
+type Step = 'old' | 'new' | 'confirm' | 'bio'
 
 export default function TransferPin({ hasPin, onDone }: { hasPin: boolean; onDone: () => void }) {
   const [step, setStep] = useState<Step | null>(null)
@@ -14,6 +15,12 @@ export default function TransferPin({ hasPin, onDone }: { hasPin: boolean; onDon
   const [forgot, setForgot] = useState(false)
 
   async function next(pin: string) {
+    if (step === 'bio') {
+      setStep(null)
+      try { await enableTransferBio(pin); notify('Fingerprint enabled for transfers', 'success') }
+      catch (err) { notify((err as Error).name === 'NotAllowedError' ? "Fingerprint wasn't confirmed." : (err as Error).message) }
+      return
+    }
     if (step === 'old') { setOldPin(pin); setStep('new'); return }
     if (step === 'new') { setNewPin(pin); setStep('confirm'); return }
     setStep(null)
@@ -27,7 +34,12 @@ export default function TransferPin({ hasPin, onDone }: { hasPin: boolean; onDon
     }
   }
 
-  const titles = { old: 'Current transfer PIN', new: 'New 4-digit transfer PIN', confirm: 'Confirm transfer PIN' }
+  const titles = {
+    old: 'Current transfer PIN',
+    new: 'New 4-digit transfer PIN',
+    confirm: 'Confirm transfer PIN',
+    bio: 'Enter your transfer PIN',
+  }
 
   return (
     <>
@@ -66,6 +78,11 @@ export default function TransferPin({ hasPin, onDone }: { hasPin: boolean; onDon
           <Input label="Your login password" name="password" type="password" required />
           <Button type="submit">Reset transfer PIN</Button>
         </form>
+      )}
+      {hasPin && (
+        <Button variant="secondary" onClick={() => setStep('bio')}>
+          Enable fingerprint for transfers
+        </Button>
       )}
     </>
   )

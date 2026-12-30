@@ -223,3 +223,13 @@ model JoinRequest {
   @@id([groupId, userId])
 }
 
+
+model BioKey {
+  userId       String    @id
+  credentialId String?
+  publicKey    Bytes?
+  counter      Int       @default(0)
+  challenge    String?
+  tokenHash    String?
+  tokenExpires DateTime?
+}

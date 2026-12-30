@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import bcryptjs from 'bcryptjs';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
+import { useBioToken } from './bio.service.js';
 
 const MAX_TRIES = 5;
 const LOCK_MS = 15 * 60_000;
@@ -88,7 +89,8 @@ async function setPin(kind: Kind, userId: string, pin: string, currentPin?: stri
 
 export const setTransactionPin = (userId: string, pin: string, currentPin?: string) =>
   setPin('transfer', userId, pin, currentPin);
-export const verifyTransactionPin = (userId: string, pin: string) => verifyPin('transfer', userId, pin);
+export const verifyTransactionPin = (userId: string, pin: string) =>
+  pin.startsWith('bio_') ? useBioToken(userId, pin) : verifyPin('transfer', userId, pin);
 export const setLockPin = (userId: string, pin: string, currentPin?: string) =>
   setPin('lock', userId, pin, currentPin);
 export const verifyLockPin = (userId: string, pin: string) => verifyPin('lock', userId, pin);
@@ -116,5 +118,6 @@ export async function resetTransferPin(userId: string, password: string) {
     where: { id: userId },
     data: { pinHash: null, pinAttempts: 0, pinLockedUntil: null, pinHoldUntil: new Date(Date.now() + 24 * 60 * 60_000) },
   });
+  await prisma.bioKey.deleteMany({ where: { userId } });
   return { hasPin: false };
 }

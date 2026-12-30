@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { approveWithFingerprint, hasTransferBio } from "../lib/transferBio";
+import { notify } from "./Popups";
 
 export default function PinPrompt({
   title,
@@ -6,12 +8,14 @@ export default function PinPrompt({
   onConfirm,
   onCancel,
   onForgot,
+  fingerprint,
 }: {
   title: string;
   subtitle?: string;
   onConfirm: (pin: string) => void;
   onCancel: () => void;
   onForgot?: () => void;
+  fingerprint?: boolean;
 }) {
   const [digits, setDigits] = useState("");
 
@@ -48,6 +52,22 @@ export default function PinPrompt({
         {onForgot && (
           <button type="button" onClick={onForgot} className="mt-6 text-sm underline">
             Forgot transfer PIN?
+          </button>
+        )}
+
+        {fingerprint && hasTransferBio() && (
+          <button
+            type="button"
+            className="mx-auto mt-6 block rounded-full bg-white/15 px-5 py-2.5 text-sm"
+            onClick={async () => {
+              try {
+                onConfirm(await approveWithFingerprint());
+              } catch {
+                notify("Fingerprint wasn't confirmed. Use your PIN.");
+              }
+            }}
+          >
+            Use fingerprint
           </button>
         )}
       </div>

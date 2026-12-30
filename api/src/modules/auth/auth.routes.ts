@@ -27,6 +27,9 @@ import {
   setLockPinSchema, verifyLockPinSchema, resetLockPinSchema, resetTransferPinController
 } from "./pin.controller.js";
 
+import { bioPinSchema, bioResponseSchema, bioRegisterOptionsController, bioRegisterController,
+  bioAuthOptionsController, bioAuthVerifyController } from "./bio.controller.js";
+
 
 const router = Router();
 const resetLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5 });
@@ -66,5 +69,12 @@ router.post("/pin/verify", authenticate, async (req, res, next) => {
 router.post("/lock-pin", authenticate, validate(setLockPinSchema), setLockPinController);
 router.post("/lock-pin/verify", authenticate, validate(verifyLockPinSchema), verifyLockPinController);
 router.post("/lock-pin/reset", resetLimiter, authenticate, validate(resetLockPinSchema), resetLockPinController);
+
+
+
+router.post("/bio/register-options", authenticate, validate(bioPinSchema), bioRegisterOptionsController);
+router.post("/bio/register", authenticate, validate(bioResponseSchema), bioRegisterController);
+router.post("/bio/auth-options", authenticate, bioAuthOptionsController);
+router.post("/bio/auth-verify", authenticate, validate(bioResponseSchema), bioAuthVerifyController);
 
 export default router;
