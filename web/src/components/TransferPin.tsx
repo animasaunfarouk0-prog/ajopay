@@ -34,7 +34,15 @@ export default function TransferPin({ hasPin, onDone }: { hasPin: boolean; onDon
       <Button variant="secondary" onClick={() => setStep(hasPin ? 'old' : 'new')}>
         {hasPin ? 'Change transfer PIN' : 'Set transfer PIN'}
       </Button>
-      {step && <PinPrompt key={step} title={titles[step]} onConfirm={next} onCancel={() => setStep(null)} />}
+      {step && (
+        <PinPrompt
+          key={step}
+          title={titles[step]}
+          onConfirm={next}
+          onCancel={() => setStep(null)}
+          onForgot={step === 'old' ? () => { setStep(null); setForgot(true) } : undefined}
+        />
+      )}
       {hasPin && (
         <button type="button" className="w-full text-sm underline" onClick={() => setForgot(!forgot)}>
           Forgot transfer PIN?

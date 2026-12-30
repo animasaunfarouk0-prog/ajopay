@@ -5,11 +5,13 @@ export default function PinPrompt({
   subtitle,
   onConfirm,
   onCancel,
+  onForgot,
 }: {
   title: string;
   subtitle?: string;
   onConfirm: (pin: string) => void;
   onCancel: () => void;
+  onForgot?: () => void;
 }) {
   const [digits, setDigits] = useState("");
 
@@ -42,6 +44,12 @@ export default function PinPrompt({
             />
           ))}
         </div>
+
+        {onForgot && (
+          <button type="button" onClick={onForgot} className="mt-6 text-sm underline">
+            Forgot transfer PIN?
+          </button>
+        )}
       </div>
 
       {/* Numeric Keypad */}
