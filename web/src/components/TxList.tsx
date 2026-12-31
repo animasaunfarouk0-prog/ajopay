@@ -1,8 +1,18 @@
+import { Link } from 'react-router-dom'
 import Card from './Card'
 import { naira, type Line } from '../lib/wallet'
 
 export default function TxList({ lines }: { lines: Line[] }) {
-  if (!lines.length) return <Card className="text-center text-slate-500">No transactions yet</Card>
+  if (!lines.length) {
+    return (
+      <Card className="space-y-3 py-8 text-center">
+        <p className="text-4xl" aria-hidden>🧾</p>
+        <p className="font-bold text-navy">No transactions yet</p>
+        <p className="text-sm text-slate-500">Fund your wallet to get started.</p>
+        <Link to="/fund" className="inline-block rounded-xl bg-navy px-6 py-3 font-semibold text-white">Fund wallet</Link>
+      </Card>
+    )
+  }
 
   return (
     <Card className="divide-y">
@@ -19,13 +29,11 @@ export default function TxList({ lines }: { lines: Line[] }) {
             {failed ? (
               <div className="shrink-0 text-right">
                 <p className="font-bold text-slate-400 line-through">{naira(l.amount)}</p>
-                <span className="inline-block rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">
-                  Failed
-                </span>
+                <span className="inline-block rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">Failed</span>
               </div>
             ) : (
               <p className={`shrink-0 font-bold ${l.amount > 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                {l.amount > 0 ? '+' : '−'}{naira(l.amount)}
+                {l.amount > 0 ? '+' : '−'}{naira(Math.abs(l.amount))}
               </p>
             )}
           </div>
