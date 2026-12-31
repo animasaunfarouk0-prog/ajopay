@@ -11,6 +11,7 @@ import { notify } from '../components/Popups'
 import { api, getSession } from '../lib/api'
 import { naira, useApi } from '../lib/wallet'
 import Skeleton from '../components/Skeleton'
+import Success from '../components/Success'
 
 type Group = { id: string; name: string; contributionAmount: number; frequencyDays: number; maxMembers: number; _count: { members: number } }
 type MyGroup = Group & {
@@ -178,6 +179,7 @@ export function GroupPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [pinRequest, setPinRequest] = useState<{ path: string; title: string; subtitle: string } | null>(null)
+  const [success, setSuccess] = useState<{ title: string; amount: string } | null>(null)
   const { data, error: loadError } = useApi<Details>(`/groups/${id}?v=${version}`)
   const mine = useApi<{ status: string } | null>(`/groups/${id}/my-request?v=${version}`)
   const [last, setLast] = useState<Details>()
@@ -191,6 +193,8 @@ export function GroupPage() {
     setBusy(true)
     try {
       await api(path, body)
+      if (path.endsWith('/contribute')) setSuccess({ title: 'Contribution paid', amount: naira(g!.contributionAmount) })
+      if (path.endsWith('/payout')) setSuccess({ title: 'Payout sent', amount: naira(g!.contributionAmount * g!.members.length) })
       setVersion((v) => v + 1)
     } catch (err) {
       setError((err as Error).message)
@@ -214,6 +218,7 @@ export function GroupPage() {
 
   return (
     <Screen title={g.name}>
+      {success && <Success {...success} onClose={() => setSuccess(null)} />}
       {pinRequest && (
         <PinPrompt
           fingerprint
@@ -227,6 +232,7 @@ export function GroupPage() {
           }}
         />
       )}
+
 
       <p className="font-semibold">{g.status} · {naira(g.contributionAmount)} every {g.frequencyDays} days</p>
       <p>{g.memberCount ?? g.members.length} of {g.maxMembers} members · Minimum trust score {g.minTrustScore}</p>
