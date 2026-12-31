@@ -10,6 +10,7 @@ import PinPrompt from '../components/PinPrompt'
 import { notify } from '../components/Popups'
 import { api, getSession } from '../lib/api'
 import { naira, useApi } from '../lib/wallet'
+import Skeleton from '../components/Skeleton'
 
 type Group = { id: string; name: string; contributionAmount: number; frequencyDays: number; maxMembers: number; _count: { members: number } }
 type MyGroup = Group & {
@@ -97,6 +98,7 @@ export function GroupList() {
       {error && <Alert title={error} />}
       <JoinByCode />
       <h2 className="text-xl font-bold text-navy">My groups</h2>
+      {!data && !error && <Skeleton />}
       {data?.length === 0 && <p className="text-slate-500">No groups yet</p>}
       {data?.map((g) => (
         <Link key={g.id} to={`/groups/${g.id}`} className="block">
@@ -106,6 +108,7 @@ export function GroupList() {
     </Screen>
   )
 }
+
 
 export function CreateGroup() {
   const navigate = useNavigate()
@@ -195,7 +198,7 @@ export function GroupPage() {
     setBusy(false)
   }
 
-  if (!g) return <Screen title="Group">{loadError ? <Alert title={loadError} /> : <p>Loading…</p>}</Screen>
+  if (!g) return <Screen title="Group">{loadError ? <Alert title={loadError} /> : <Skeleton count={2} />}</Screen>
 
   const me = g.members.find((m) => m.id === userId)
   const isAdmin = g.adminId === userId
