@@ -27,6 +27,11 @@ type Details = Omit<Group, '_count'> & {
 
 const shortDate = (date: string) => new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
+const dueLabel = (date: string) => {
+  const hours = (new Date(date).getTime() - Date.now()) / 3_600_000
+  return hours < 0 ? 'Overdue' : hours <= 24 ? 'Due within 24 hours' : null
+}
+
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="mx-auto min-h-screen max-w-md bg-slate-50 pb-6 font-sans">
@@ -80,6 +85,9 @@ function GroupCard({ group: g }: { group: MyGroup }) {
           </div>
           <p className="text-sm">{g.cycle.paid} of {g._count.members} paid</p>
           <p className="text-sm text-slate-500">{g.cycle.recipientName} collects, due {shortDate(g.cycle.dueDate)}</p>
+          {!g.cycle.youPaid && dueLabel(g.cycle.dueDate) && (
+            <p className="text-sm font-bold text-rose-700">{dueLabel(g.cycle.dueDate)}</p>
+          )}
         </>
       ) : (
         <p className="text-slate-500">
@@ -109,7 +117,6 @@ export function GroupList() {
     </Screen>
   )
 }
-
 
 export function CreateGroup() {
   const navigate = useNavigate()
@@ -173,6 +180,7 @@ function Requests({ id, onDone }: { id: string; onDone: () => void }) {
   ))
 }
 
+
 export function GroupPage() {
   const { id } = useParams()
   const [version, setVersion] = useState(0)
@@ -232,7 +240,6 @@ export function GroupPage() {
           }}
         />
       )}
-
 
       <p className="font-semibold">{g.status} · {naira(g.contributionAmount)} every {g.frequencyDays} days</p>
       <p>{g.memberCount ?? g.members.length} of {g.maxMembers} members · Minimum trust score {g.minTrustScore}</p>
@@ -306,7 +313,9 @@ export function GroupPage() {
         {g.members.map((m, i) => (
           <div key={m.id} className="flex justify-between gap-3 py-3">
             <p>{i + 1}. {m.name}{m.id === userId && ' (you)'}</p>
-            <p className="text-slate-500">{cycle ? (m.hasPaid ? 'Paid' : 'Waiting') : `Trust ${m.trustScore}`}</p>
+            <p className={cycle && !m.hasPaid && dueLabel(cycle.dueDate) === 'Overdue' ? 'font-bold text-rose-700' : 'text-slate-500'}>
+              {cycle ? (m.hasPaid ? 'Paid' : dueLabel(cycle.dueDate) === 'Overdue' ? 'Overdue' : 'Waiting') : `Trust ${m.trustScore}`}
+            </p>
             {g.status === 'OPEN' && isAdmin && i > 0 && (
               <button onClick={() => moveUp(i)} disabled={busy} className="font-bold text-navy" aria-label={`Move ${m.name} up`}>↑</button>
             )}

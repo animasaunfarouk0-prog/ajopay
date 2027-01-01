@@ -9,8 +9,6 @@ const router = Router();
 
 router.post('/:id/contribute', authenticate, validate(idParamSchema, 'params'),contributeController);
 
-router.post('/:id/payout', authenticate, validate(idParamSchema, 'params'), payoutController);
-
-router.post('/:id/payout', authenticate, pinHold, /* your existing handlers */);
+router.post('/:id/payout', authenticate, pinHold, validate(idParamSchema, 'params'), payoutController);
 
 export default router;
