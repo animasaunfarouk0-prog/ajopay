@@ -5,6 +5,7 @@ import Card from '../components/Card'
 import TxList from '../components/TxList'
 import Alert from '../components/Alert'
 import Skeleton from '../components/Skeleton'
+import Reminders from '../components/Reminders'
 import { naira, useApi, type Line } from '../lib/wallet'
 
 export default function Wallet() {
@@ -83,6 +84,7 @@ export default function Wallet() {
       </header>
 
       <div className="-mt-10 space-y-4 px-4">
+        <Reminders/>
         {error && <Alert title={error} />}
 
         <Card>
