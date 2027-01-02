@@ -135,36 +135,54 @@ export async function getGroupDetails(groupId: string) {
 }
 
 export async function listMyGroups(userId: string) {
-    const groups = await prisma.group.findMany({
-        where: { members: { some: { userId } } },
-        include: { members: { select: { userId: true, user: { select: { name: true } } } } },
-        orderBy: { createdAt: 'desc' },
-    });
+  const groups = await prisma.group.findMany({
+    where: { members: { some: { userId } } },
+    include: {
+      members: {
+        select: {
+          userId: true,
+          user: { select: { name: true } },
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
 
-    const cycles = await prisma.cycle.findMany({
-        where: { groupId: { in: groups.map((g) => g.id) }, status: { not: 'PAID_OUT' } },
-        include: { contributions: { select: { userId: true } } },
-    });
+  const cycles = await prisma.cycle.findMany({
+    where: {
+      groupId: { in: groups.map((g) => g.id) },
+      status: { not: 'PAID_OUT' },
+    },
+    include: {
+      contributions: { select: { userId: true } },
+    },
+  });
 
-    return groups.map((g) => {
-        const cycle = cycles.find((c) => c.groupId === g.id);
-        return {
-            id: g.id,
-            name: g.name,
-            status: g.status,
-            contributionAmount: g.contributionAmount,
-            frequencyDays: g.frequencyDays,
-            maxMembers: g.maxMembers,
-            _count: { members: g.members.length },
-            cycle: cycle ? {
-                paid: cycle.contributions.length,
-                recipientName: g.members.find((m) => m.userId === cycle.recipientId)?.user.name ?? 'Member',
-                dueDate: cycle.dueDate,
-                youPaid: cycle.contributions.some((c) => c.userId === userId),
-            } : null,
-        };
-    });
+  return groups.map((g) => {
+    const cycle = cycles.find((c) => c.groupId === g.id);
+    return {
+      id: g.id,
+      name: g.name,
+      status: g.status,
+      isAdmin: g.adminId === userId,
+      contributionAmount: g.contributionAmount,
+      frequencyDays: g.frequencyDays,
+      maxMembers: g.maxMembers,
+      _count: { members: g.members.length },
+      cycle: cycle
+        ? {
+            paid: cycle.contributions.length,
+            recipientName:
+              g.members.find((m) => m.userId === cycle.recipientId)?.user
+                .name ?? 'Member',
+            dueDate: cycle.dueDate,
+            youPaid: cycle.contributions.some((c) => c.userId === userId),
+          }
+        : null,
+    };
+  });
 }
+
 
 
 export async function setOrder(groupId: string, userIds: string[]) {
